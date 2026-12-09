@@ -12,8 +12,8 @@ android {
         applicationId = "com.namu.remotenow"
         minSdk = 29          // SslCertificate.getX509Certificate (인증서 지문 확인)
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
     // 배포 키: android/signing/keystore.properties + release.jks (저장소에 넣지 말 것 · 잃어버리면 업데이트 불가). 없으면 debug 키
     val ksFile = rootProject.file("signing/keystore.properties")

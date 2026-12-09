@@ -1,6 +1,6 @@
 :root { --bg:#000; --panel:rgba(24,26,32,.94); --line:rgba(255,255,255,.12); --fg:#eceef2; --sub:#9aa0ad; --accent:#2e8bff; --warn:#ffb43c; --bad:#ff5f5f; color-scheme: dark; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.45 "Segoe UI", system-ui, -apple-system, "Noto Sans KR", sans-serif; overflow:hidden; overscroll-behavior:none; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.45 "Segoe UI", system-ui, -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", sans-serif; overflow:hidden; overscroll-behavior:none; }
 [hidden] { display:none !important; }
 button, select, input, textarea { font:inherit; color:inherit; }
 button { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:10px; padding:8px 12px; cursor:pointer; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
@@ -9,8 +9,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#ff
 button.on { background:rgba(46,139,255,.28); border-color:var(--accent); }
 button.warn { border-color:rgba(255,180,60,.6); }
 select, input:not([type=checkbox]):not([type=range]), textarea { background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
-i { font-style:normal; font-family:"Segoe Fluent Icons","Segoe MDL2 Assets"; font-size:16px; line-height:1; }
-.noicons i { display:none; }
+.rn-icon { width:16px; height:16px; flex:none; vertical-align:middle; }
 
 .page { position:fixed; inset:0; }
 #pair, #unsupported { display:flex; align-items:center; justify-content:center; padding:20px; background:radial-gradient(circle at 30% 20%, #10233f, #000 70%); }

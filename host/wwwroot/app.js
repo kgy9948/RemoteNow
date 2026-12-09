@@ -28,14 +28,15 @@ const EN = {
   '에어 마우스를 쓰려면 기울기 센서 권한이 필요합니다':'The air mouse needs motion-sensor permission','기울기 센서가 없습니다':'No motion sensor',
   '페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.':'The pairing was removed or expired. Enter a PIN again.'
 };
-const LANG = (localStorage.rn_lang || navigator.language || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+const requestedLanguage = Q.get('lang');
+const LANG = requestedLanguage === 'ko' || requestedLanguage === 'en' ? requestedLanguage :
+  (localStorage.rn_lang || navigator.language || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en';
 const T = s => LANG === 'en' && EN[s] ? EN[s] : s;
 document.documentElement.lang = LANG;
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T(el.dataset.t);
 for (const el of document.querySelectorAll('[data-t-ph]')) el.placeholder = T(el.dataset.tPh);
 for (const el of document.querySelectorAll('[title]')) el.title = T(el.title);
 if (CLIENT === 'android') $('fullBtn').hidden = true;   // 앱이 이미 전체 화면
-if (!(document.fonts && document.fonts.check('16px "Segoe Fluent Icons"')) && !/Windows/.test(navigator.userAgent)) document.body.classList.add('noicons');
 
 // ── 설정 (이 기기) ──
 const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touchmouse' : 'touchmouse', tpClick: 'fingers', tpSpeed: 1.8, scrollDir: 'natural', longRight: true, airOn: false, airSpeed: 1, airInvert: false, zoomOn: true, q: '', mon: -1 },
@@ -127,7 +128,7 @@ setInterval(() => send({ t: 'ping', c: performance.now() }), 2000);
 
 // ── 화면 (WebCodecs) ──
 const canvas = $('screen');
-const g = canvas.getContext('2d', { alpha: false, desynchronized: true });
+const g = canvas.getContext('2d', { alpha: false });
 let dec = null, needKey = true, ts = 0, codec = '';
 const stat = { frames: 0, bytes: 0, fps: 0, kbps: 0, rtt: 0 };
 

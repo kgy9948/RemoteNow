@@ -51,7 +51,8 @@ public sealed class ViewerForm : Form
             else if (m == "close") Close();
         };
         w.NewWindowRequested += (s, e) => { e.Handled = true; try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { } };
-        w.Navigate($"https://{_addr}/?client=win");
+        var lang = English ? "en" : "ko";
+        w.Navigate($"https://{_addr}/?client=win&lang={lang}");
     }
 
     void OnCert(object sender, CoreWebView2ServerCertificateErrorDetectedEventArgs e)

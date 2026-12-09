@@ -22,7 +22,7 @@ $ins = Resolve-Path $Installer
 $stubDir = Join-Path $out 'stub'
 dotnet build "$ins\Setup.csproj" -c Release -nologo -v q "-p:Product=RemoteNow" "-p:ProductIcon=$host_\app.ico" -o $stubDir
 if ($LASTEXITCODE) { throw 'installer build failed' }
-(Get-Content "$host_\setup.ini" -Raw).Replace('{ver}', $ver) | Set-Content "$out\setup.ini" -Encoding UTF8 -NoNewline
+(Get-Content "$host_\setup.ini" -Raw -Encoding UTF8).Replace('{ver}', $ver) | Set-Content "$out\setup.ini" -Encoding UTF8 -NoNewline
 python "$ins\make_setup.py" "$stubDir\RemoteNow-Setup.exe" "$out\RemoteNow-$ver-Setup.exe" "$out\setup.ini" "app=$stage"
 
 # 3) 포터블 zip (exe 옆 portable.txt 가 있으면 설정을 그 폴더에)

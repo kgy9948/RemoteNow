@@ -1,5 +1,9 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.0.1 (2026-12-09)
+- 서비스 모드 창 깜빡임, 첫 설치 한글, 원격 화면 아이콘 표시 수정.
+- Fix repeated window redraws, Korean installer text, and remote toolbar icon rendering.
+
 ## 1.0.0 (2026-12-09) — 첫 버전 · First release
 - PC 호스트 (Windows 10 · 11): 화면을 하드웨어 H.264(AMD AMF · NVIDIA NVENC · Intel QSV, 없으면 x264)로 보내고, 소리(WASAPI 루프백) · 입력 · 클립보드 · 파일을 주고받음.
 - 실행 방식 세 가지: 일반 · 관리자(작업 스케줄러, UAC 창 없이 로그온 때) · 관리자 + 서비스(SYSTEM — UAC 확인 창 · 잠금 화면 · Ctrl+Alt+Del 까지).

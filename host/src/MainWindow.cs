@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -19,20 +20,22 @@ public sealed class MainWindow : Form
     bool _exiting, _startHidden;
     readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
     int _lastSessions = -1;
+    string _pageStatus;
 
     public MainWindow(ICore core, bool startHidden)
     {
         _core = core; _startHidden = startHidden;
-        Text = "RemoteNow"; BackColor = Bg; ForeColor = Fg; Font = new Font("Segoe UI", 10f);
+        DoubleBuffered = true;
+        Text = "RemoteNow"; BackColor = Bg; ForeColor = Fg; Font = new Font(UiFont, 10f);
         try { Icon = new Icon(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")); } catch { }
         ClientSize = new Size(900, 640); MinimumSize = new Size(760, 520); StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_body); Controls.Add(_nav);
-        var logo = new Label { Text = "RemoteNow", Font = new Font("Segoe UI Semibold", 14f), ForeColor = Fg, AutoSize = false, Height = 64, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
+        var logo = new Label { Text = "RemoteNow", Font = new Font(UiFont, 14f, FontStyle.Bold), ForeColor = Fg, AutoSize = false, Height = 64, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
         var navList = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10, 4, 10, 0) };
         _nav.Controls.Add(navList); _nav.Controls.Add(logo);
-        foreach (var (id, label, glyph) in new[] { ("home", T("이 PC"), ""), ("connect", T("다른 PC 조작"), ""), ("devices", T("기기"), ""), ("settings", T("설정"), ""), ("about", T("정보"), "") })
+        foreach (var (id, label) in new[] { ("home", T("이 PC")), ("connect", T("다른 PC 조작")), ("devices", T("기기")), ("settings", T("설정")), ("about", T("정보")) })
         {
-            var b = NavButton(glyph, label);
+            var b = NavButton(id, label);
             b.Click += (s, e) => Show(id);
             _navBtns[id] = b; navList.Controls.Add(b);
         }
@@ -44,7 +47,7 @@ public sealed class MainWindow : Form
         _tray.ContextMenuStrip.Items.Add(T("끝내기"), null, (s, e) => { _exiting = true; Close(); });
         _tray.DoubleClick += (s, e) => Reveal();
         _core.Changed += () => { try { BeginInvoke(new Action(OnChanged)); } catch { } };
-        _tick.Tick += (s, e) => { if (_page == "home" && Visible) UpdatePinLabel(); };
+        _tick.Tick += (s, e) => { if (_page == "home" && Visible) UpdatePinLabel(_core.GetStatus()); };
         _tick.Start();
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\RemoteNow.Show");
         new Thread(() => { while (show.WaitOne()) try { BeginInvoke(new Action(Reveal)); } catch { } }) { IsBackground = true }.Start();
@@ -83,24 +86,82 @@ public sealed class MainWindow : Form
         }
         _lastSessions = n;
         _tray.Text = n > 0 ? string.Format(T("RemoteNow · {0}대 연결 중"), n) : "RemoteNow";
-        if (Visible && (_page == "home" || _page == "devices")) Show(_page, keepScroll: true);
+        if (Visible && PageStatus(_page, st) != _pageStatus)
+            Show(_page, keepScroll: true, status: st);
+        else if (Visible && _page == "home")
+            UpdatePinLabel(st);
     }
 
     // ── 공통 UI 조각 ──
-    static Button NavButton(string glyph, string text)
+    static Button NavButton(string page, string text)
     {
-        var b = new Button { Text = $"  {text}", Tag = glyph, Width = 154, Height = 40, FlatStyle = FlatStyle.Flat, ForeColor = Fg, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(30, 0, 0, 0), Font = new Font("Segoe UI", 10.5f), Cursor = Cursors.Hand, Margin = new Padding(0, 2, 0, 2) };
+        var b = new Button { Text = $"  {text}", Width = 154, Height = 40, FlatStyle = FlatStyle.Flat, ForeColor = Fg, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(30, 0, 0, 0), Font = new Font(UiFont, 10.5f), Cursor = Cursors.Hand, Margin = new Padding(0, 2, 0, 2) };
         b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = Panel2;
-        b.Paint += (s, e) => TextRenderer.DrawText(e.Graphics, (string)b.Tag, new Font("Segoe Fluent Icons", 12f), new Rectangle(10, 0, 26, b.Height), b.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+        b.Paint += (s, e) => DrawNavIcon(e.Graphics, page, b.ForeColor, b.DeviceDpi, b.Height);
         return b;
     }
 
+    static string UiFont => English ? "Segoe UI" : "Malgun Gothic";
+
+    static string PageStatus(string page, Status status) => page switch
+    {
+        "home" => JsonSerializer.Serialize(new
+        {
+            status.Mode, status.Error, status.Version, HasFfmpeg = !string.IsNullOrEmpty(status.Ffmpeg),
+            status.Addresses, status.Port, status.Fingerprint, status.Sessions
+        }),
+        "devices" => JsonSerializer.Serialize(status.Devices),
+        _ => null
+    };
+
+    static void DrawNavIcon(Graphics graphics, string page, Color color, int dpi, int height)
+    {
+        var state = graphics.Save();
+        float scale = dpi / 96f;
+        graphics.TranslateTransform(13 * scale, (height - 18 * scale) / 2);
+        graphics.ScaleTransform(scale, scale);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = new Pen(color, 1.4f);
+        switch (page)
+        {
+            case "home":
+                graphics.DrawRectangle(pen, 1, 2, 16, 11);
+                graphics.DrawLine(pen, 9, 13, 9, 16);
+                graphics.DrawLine(pen, 5, 16, 13, 16);
+                break;
+            case "connect":
+                graphics.DrawLine(pen, 2, 15, 15, 2);
+                graphics.DrawLine(pen, 9, 2, 15, 2);
+                graphics.DrawLine(pen, 15, 2, 15, 8);
+                break;
+            case "devices":
+                graphics.DrawRectangle(pen, 5, 1, 8, 16);
+                graphics.DrawLine(pen, 8, 14, 10, 14);
+                break;
+            case "settings":
+                for (int y = 4; y <= 14; y += 5)
+                {
+                    int x = y == 9 ? 12 : 6;
+                    graphics.DrawLine(pen, 2, y, x - 2, y);
+                    graphics.DrawLine(pen, x + 2, y, 16, y);
+                    graphics.DrawEllipse(pen, x - 2, y - 2, 4, 4);
+                }
+                break;
+            default:
+                graphics.DrawEllipse(pen, 1, 1, 16, 16);
+                graphics.DrawLine(pen, 9, 8, 9, 13);
+                graphics.DrawEllipse(pen, 8.5f, 4.5f, 1, 1);
+                break;
+        }
+        graphics.Restore(state);
+    }
+
     FlowLayoutPanel _flow;
-    Label H(string t) { var l = new Label { Text = t, Font = new Font("Segoe UI Semibold", 15f), AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 0, 0, 10) }; _flow.Controls.Add(l); return l; }
-    Label Sec(string t) { var l = new Label { Text = t, Font = new Font("Segoe UI Semibold", 11f), AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 16, 0, 6) }; _flow.Controls.Add(l); return l; }
+    Label H(string t) { var l = new Label { Text = t, Font = new Font(UiFont, 15f), AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 0, 0, 10) }; _flow.Controls.Add(l); return l; }
+    Label Sec(string t) { var l = new Label { Text = t, Font = new Font(UiFont, 11f), AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 16, 0, 6) }; _flow.Controls.Add(l); return l; }
     Label P(string t, Color? c = null, float size = 9.5f, int indent = 0)
     {
-        var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(Math.Max(300, _body.ClientSize.Width - 70 - indent), 0), ForeColor = c ?? Sub, Font = new Font("Segoe UI", size), Margin = new Padding(indent, 2, 0, 2) };
+        var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(Math.Max(300, _body.ClientSize.Width - 70 - indent), 0), ForeColor = c ?? Sub, Font = new Font(UiFont, size), Margin = new Padding(indent, 2, 0, 2) };
         _flow.Controls.Add(l); return l;
     }
     public static Button Btn(string t, EventHandler click, bool primary = false)
@@ -127,22 +188,24 @@ public sealed class MainWindow : Form
         var r = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Margin = new Padding(0, 2, 0, 2), MaximumSize = new Size(Math.Max(300, _body.ClientSize.Width - 60), 0) };
         r.Controls.AddRange(cs); _flow.Controls.Add(r); return r;
     }
-    static Label Inline(string t, Color? c = null, float size = 10f, bool bold = false) => new() { Text = t, AutoSize = true, ForeColor = c ?? Fg, Font = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size), Margin = new Padding(0, 9, 10, 0) };
+    static Label Inline(string t, Color? c = null, float size = 10f, bool bold = false) => new() { Text = t, AutoSize = true, ForeColor = c ?? Fg, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, 9, 10, 0) };
 
-    void Show(string page, bool keepScroll = false)
+    void Show(string page, bool keepScroll = false, Status status = null)
     {
         var scroll = _body.AutoScrollPosition;
         _page = page;
+        status ??= _core.GetStatus();
+        _pageStatus = PageStatus(page, status);
         foreach (var kv in _navBtns) kv.Value.BackColor = kv.Key == page ? Panel2 : Color.Transparent;
         _body.SuspendLayout();
-        _body.Controls.Clear();
+        _flow?.Dispose();
         _flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Top };
         _body.Controls.Add(_flow);
         switch (page)
         {
-            case "home": BuildHome(); break;
+            case "home": BuildHome(status); break;
             case "connect": BuildConnect(); break;
-            case "devices": BuildDevices(); break;
+            case "devices": BuildDevices(status); break;
             case "settings": BuildSettings(); break;
             default: BuildAbout(); break;
         }
@@ -152,9 +215,8 @@ public sealed class MainWindow : Form
 
     // ── 홈 ──
     Label _pinLabel, _pinLeft;
-    void BuildHome()
+    void BuildHome(Status st)
     {
-        var st = _core.GetStatus();
         H(T("이 PC 에 접속"));
         string mode = st.Mode switch { "system" => T("관리자 + 서비스 (SYSTEM) — UAC · 잠금 화면 · 관리자 창까지 조작"), "admin" => T("관리자 권한 — 관리자 창까지 조작 (UAC 화면은 볼 수 없음)"), _ => T("일반 권한 — 관리자 권한 창 · UAC 는 조작할 수 없음") };
         Row(Inline("●", st.Mode == "normal" ? Warn : Good, 10f), Inline(mode, Sub, 9.5f));
@@ -173,7 +235,7 @@ public sealed class MainWindow : Form
         _pinLabel = new Label { Text = Spaced(st.Pin), Font = new Font("Consolas", 34f, FontStyle.Bold), ForeColor = Fg, AutoSize = true, Margin = new Padding(0, 0, 18, 0) };
         _pinLeft = Inline("", Sub, 9.5f);
         var r = Row(_pinLabel, _pinLeft, Btn(T("새 PIN"), (s, e) => { _core.NewPin(); Show("home", true); }));
-        UpdatePinLabel();
+        UpdatePinLabel(st);
         P(T("폰 · 태블릿 앱, 다른 PC 의 RemoteNow, 또는 웹 브라우저에서 아래 주소로 들어가 PIN 을 넣으면 연결됩니다. PIN 은 10분 동안 한 번만 쓸 수 있습니다."));
         Sec(T("접속 주소"));
         foreach (var a in st.Addresses)
@@ -193,11 +255,11 @@ public sealed class MainWindow : Form
         if (st.Sessions.Count == 0) P(T("없음"));
     }
 
-    void UpdatePinLabel()
+    void UpdatePinLabel(Status st)
     {
         if (_pinLabel == null || _pinLabel.IsDisposed) return;
-        var st = _core.GetStatus();
-        _pinLabel.Text = Spaced(st.Pin);
+        var pin = Spaced(st.Pin);
+        if (_pinLabel.Text != pin) _pinLabel.Text = pin;
         var left = st.PinExpires - DateTime.Now;
         _pinLeft.Text = left.TotalSeconds > 0 ? string.Format(T("{0}:{1:00} 남음"), (int)left.TotalMinutes, left.Seconds) : T("새로 만드는 중");
     }
@@ -219,7 +281,7 @@ public sealed class MainWindow : Form
         var cfg = Config.Load();
         H(T("다른 PC 조작"));
         P(T("다른 PC 에서 RemoteNow 가 켜져 있으면 주소(같은 Wi-Fi 의 IP 또는 Tailscale 주소)로 연결합니다. 처음 연결할 때 그 PC 화면의 PIN 을 넣습니다."));
-        var box = new TextBox { Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 11f), Margin = new Padding(0, 6, 8, 0), PlaceholderText = "192.168.0.10  ·  100.x.y.z  ·  pc-name" };
+        var box = new TextBox { Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Font = new Font(UiFont, 11f), Margin = new Padding(0, 6, 8, 0), PlaceholderText = "192.168.0.10  ·  100.x.y.z  ·  pc-name" };
         Row(box, Btn(T("연결"), (s, e) => Connect(box.Text), true));
         box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Connect(box.Text); } };
         Sec(T("저장된 PC"));
@@ -260,9 +322,8 @@ public sealed class MainWindow : Form
     }
 
     // ── 기기 ──
-    void BuildDevices()
+    void BuildDevices(Status st)
     {
-        var st = _core.GetStatus();
         H(T("페어링된 기기"));
         P(T("PIN 으로 한 번 연결한 기기는 다시 PIN 없이 연결됩니다. 잃어버렸거나 더 쓰지 않는 기기는 지우세요."));
         foreach (var d in st.Devices.OrderByDescending(x => x.LastSeen))
@@ -284,7 +345,7 @@ public sealed class MainWindow : Form
         string cur = Shot.Mode ?? (ServiceSetup.Installed ? "service" : cfg.RunMode == "admin" ? "admin" : "normal");
         void Mode(string id, string title, string desc)
         {
-            var rb = new RadioButton { Text = title, Checked = cur == id, AutoSize = true, ForeColor = Fg, Font = new Font("Segoe UI Semibold", 10f), Margin = new Padding(0, 6, 0, 0) };
+            var rb = new RadioButton { Text = title, Checked = cur == id, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
             rb.CheckedChanged += (s, e) => { if (rb.Checked && cur != id) ApplyMode(id); };
             _flow.Controls.Add(rb);
             P(desc, indent: 20);
