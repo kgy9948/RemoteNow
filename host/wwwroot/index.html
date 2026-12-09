@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>RemoteNow</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- 페어링 -->
+<section id="pair" class="page" hidden>
+  <div class="card">
+    <img src="icon.svg" alt="" class="logo">
+    <h1>RemoteNow</h1>
+    <p class="sub" id="pairHost"></p>
+    <label><span data-t="기기 이름">기기 이름</span><input id="devName" maxlength="40" autocomplete="off"></label>
+    <label><span data-t="PC 화면의 PIN (6자리)">PC 화면의 PIN (6자리)</span><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="one-time-code" placeholder="000 000"></label>
+    <button id="pairBtn" class="primary" data-t="연결">연결</button>
+    <p class="err" id="pairErr"></p>
+    <p class="hint" data-t="PIN 은 그 PC 의 RemoteNow 창 › 이 PC 에 있습니다.">PIN 은 그 PC 의 RemoteNow 창 › 이 PC 에 있습니다.</p>
+  </div>
+</section>
+
+<!-- 원격 화면 -->
+<section id="view" class="page" hidden>
+  <canvas id="screen"></canvas>
+  <div id="touch" tabindex="-1"></div>
+  <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="keyboard"></textarea>
+
+  <div id="banner" hidden></div>
+  <div id="overlay" hidden><div class="spin"></div><p id="overlayText"></p></div>
+  <div id="gestureHint" hidden></div>
+  <div id="airBtns" hidden>
+    <button data-air="left" data-t="왼쪽">왼쪽</button><button data-air="scroll" data-t="스크롤">스크롤</button><button data-air="right" data-t="오른쪽">오른쪽</button>
+  </div>
+
+  <div id="bar" class="collapsed">
+    <button id="handle" aria-label="menu"><span></span></button>
+    <div id="tools">
+      <div class="seg" id="modes">
+        <button data-mode="touchmouse" title="터치 마우스"><i>&#xE962;</i><b data-t="터치 마우스">터치 마우스</b></button>
+        <button data-mode="touch" title="터치"><i>&#xE815;</i><b data-t="터치">터치</b></button>
+        <button data-mode="trackpad" title="트랙패드"><i>&#xEFA5;</i><b data-t="트랙패드">트랙패드</b></button>
+        <button data-mode="gesture" title="제스처"><i>&#xEDA4;</i><b data-t="제스처">제스처</b></button>
+      </div>
+      <div class="row">
+        <button id="kbBtn"><i>&#xE765;</i><b data-t="키보드">키보드</b></button>
+        <button id="keysBtn"><i>&#xE8F3;</i><b data-t="특수 키">특수 키</b></button>
+        <button id="audioBtn"><i>&#xE767;</i><b data-t="소리">소리</b></button>
+        <button id="clipBtn"><i>&#xE77F;</i><b data-t="클립보드">클립보드</b></button>
+        <button id="fileBtn"><i>&#xE898;</i><b data-t="파일 보내기">파일 보내기</b></button>
+        <button id="lockBtn" class="pc-only"><i>&#xE72E;</i><b data-t="마우스 잠금">마우스 잠금</b></button>
+        <button id="fullBtn"><i>&#xE740;</i><b data-t="전체 화면">전체 화면</b></button>
+        <button id="setBtn"><i>&#xE713;</i><b data-t="설정">설정</b></button>
+        <button id="quitBtn"><i>&#xE711;</i><b data-t="끊기">끊기</b></button>
+      </div>
+      <div class="row small">
+        <select id="monSel" title="monitor" hidden></select>
+        <select id="qSel" title="quality">
+          <option value="" data-t="기본 화질">기본 화질</option>
+          <option value="low" data-t="낮음 (데이터 절약)">낮음 (데이터 절약)</option>
+          <option value="mid" data-t="보통">보통</option>
+          <option value="high" data-t="높음">높음</option>
+          <option value="max" data-t="최고 (원본)">최고 (원본)</option>
+        </select>
+        <span id="stat"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="keys" class="panel" hidden>
+    <div class="krow">
+      <button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Shift</button><button data-mod="win">Win</button>
+      <button data-k="esc">Esc</button><button data-k="tab">Tab</button><button data-k="enter">Enter</button><button data-k="backspace">⌫</button><button data-k="delete">Del</button>
+    </div>
+    <div class="krow">
+      <button data-k="left">←</button><button data-k="up">↑</button><button data-k="down">↓</button><button data-k="right">→</button>
+      <button data-k="home">Home</button><button data-k="end">End</button><button data-k="pageup">PgUp</button><button data-k="pagedown">PgDn</button><button data-k="hangul">한/영</button>
+    </div>
+    <div class="krow">
+      <button data-combo="ctrl+alt+del" class="warn">Ctrl+Alt+Del</button><button data-combo="alt+tab">Alt+Tab</button><button data-combo="win+tab">Win+Tab</button><button data-combo="win+d">Win+D</button>
+      <button data-combo="alt+f4">Alt+F4</button><button data-combo="ctrl+shift+esc" data-t-title="작업 관리자">Ctrl+Shift+Esc</button><button data-k="printscreen">PrtSc</button>
+    </div>
+    <div class="krow">
+      <button data-combo="ctrl+c">Ctrl+C</button><button data-combo="ctrl+v">Ctrl+V</button><button data-combo="ctrl+x">Ctrl+X</button><button data-combo="ctrl+z">Ctrl+Z</button><button data-combo="ctrl+a">Ctrl+A</button><button data-combo="ctrl+s">Ctrl+S</button>
+      <button data-k="voldown">🔉</button><button data-k="volup">🔊</button><button data-k="mute">🔇</button><button data-k="playpause">⏯</button>
+    </div>
+    <div class="krow fkeys"></div>
+  </div>
+
+  <div id="settings" class="panel" hidden>
+    <h3 data-t="설정">설정</h3>
+    <label class="opt"><span data-t="트랙패드 클릭">트랙패드 클릭</span>
+      <select id="tpClick"><option value="fingers" data-t="손가락 수 (1개 = 왼쪽, 2개 = 오른쪽, 3개 = 가운데)">손가락 수 (1개 = 왼쪽, 2개 = 오른쪽, 3개 = 가운데)</option><option value="halves" data-t="화면 좌우 (왼쪽 절반 = 왼쪽 클릭, 오른쪽 절반 = 오른쪽 클릭)">화면 좌우 (왼쪽 절반 = 왼쪽 클릭, 오른쪽 절반 = 오른쪽 클릭)</option></select></label>
+    <label class="opt"><span data-t="트랙패드 속도">트랙패드 속도</span><input id="tpSpeed" type="range" min="0.5" max="4" step="0.1"></label>
+    <label class="opt"><span data-t="스크롤 방향">스크롤 방향</span>
+      <select id="scrollDir"><option value="natural" data-t="자연스럽게 (터치처럼)">자연스럽게 (터치처럼)</option><option value="classic" data-t="마우스 휠처럼">마우스 휠처럼</option></select></label>
+    <label class="opt"><span data-t="길게 누르면 오른쪽 클릭">길게 누르면 오른쪽 클릭</span><input id="longRight" type="checkbox"></label>
+    <label class="opt"><span data-t="에어 마우스 (기울여서 커서 이동)">에어 마우스 (기울여서 커서 이동)</span><input id="airOn" type="checkbox"></label>
+    <label class="opt"><span data-t="에어 마우스 감도">에어 마우스 감도</span><input id="airSpeed" type="range" min="0.3" max="3" step="0.1"></label>
+    <label class="opt"><span data-t="에어 마우스 방향 뒤집기">에어 마우스 방향 뒤집기</span><input id="airInvert" type="checkbox"></label>
+    <label class="opt"><span data-t="화면 늘리기 (두 손가락으로 확대 · 이동)">화면 늘리기 (두 손가락으로 확대 · 이동)</span><input id="zoomOn" type="checkbox"></label>
+    <div class="row"><button id="forgetBtn" data-t="이 기기 페어링 지우기">이 기기 페어링 지우기</button><button id="setClose" class="primary" data-t="닫기">닫기</button></div>
+    <p class="hint" id="about"></p>
+  </div>
+
+  <div id="clip" class="panel" hidden>
+    <h3 data-t="클립보드">클립보드</h3>
+    <textarea id="clipText" rows="5" data-t-ph="여기에 쓴 글을 PC 클립보드로 보내거나, PC 클립보드 내용을 가져옵니다."></textarea>
+    <div class="row"><button id="clipSend" class="primary" data-t="PC 로 보내기">PC 로 보내기</button><button id="clipGet" data-t="PC 에서 가져오기">PC 에서 가져오기</button><button id="clipType" data-t="입력하기 (타이핑)">입력하기 (타이핑)</button><button id="clipClose" data-t="닫기">닫기</button></div>
+  </div>
+
+  <input id="fileIn" type="file" multiple hidden>
+  <div id="toast" hidden></div>
+</section>
+
+<section id="unsupported" class="page" hidden>
+  <div class="card"><h1>RemoteNow</h1><p data-t="이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 RemoteNow 앱을 쓰세요.">이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 RemoteNow 앱을 쓰세요.</p></div>
+</section>
+<script src="app.js"></script>
+</body>
+</html>

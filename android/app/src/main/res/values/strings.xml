@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title">RemoteNow</string>
+    <string name="subtitle">Control your PC by touch, trackpad or gestures. Same Wi-Fi or Tailscale, no relay server.</string>
+    <string name="saved">Saved PCs</string>
+    <string name="none_saved">No PCs yet. Find one on this Wi-Fi or add its address.</string>
+    <string name="find">Find on this network</string>
+    <string name="finding">Searching…</string>
+    <string name="found_none">No PC found. On another network or Tailscale, add the address yourself.</string>
+    <string name="add">Add address</string>
+    <string name="add_hint">192.168.0.10 · 100.x.y.z · pc-name</string>
+    <string name="name_hint">Name (optional)</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="remove">Remove</string>
+    <string name="remove_q">Remove %1$s from the list?</string>
+    <string name="cert_first">First connection to %1$s.\n\nCertificate fingerprint:\n%2$s\n\nTap Trust if it matches the fingerprint shown in RemoteNow on that PC (This PC).</string>
+    <string name="cert_changed">The certificate of %1$s has changed.\n\nSaved: %2$s\nNow: %3$s\n\nThis is normal after reinstalling RemoteNow on that PC. Otherwise another device may be pretending to be it. Only trust it if it matches the fingerprint shown on that PC.</string>
+    <string name="trust">Trust</string>
+    <string name="load_error">Could not reach %1$s. Is RemoteNow running on that PC, and are you on the same Wi-Fi or Tailscale?</string>
+    <string name="retry">Retry</string>
+    <string name="close">Close</string>
+    <string name="leave_q">Disconnect?</string>
+    <string name="ai_note">Made with Claude Code (AI). Source on GitHub, MIT.</string>
+    <string name="get_host">Get RemoteNow for Windows</string>
+</resources>

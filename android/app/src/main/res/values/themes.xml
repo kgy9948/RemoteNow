@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RemoteNow" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#2E8BFF</item>
+        <item name="android:colorPrimary">#14161B</item>
+        <item name="android:windowBackground">#14161B</item>
+        <item name="android:statusBarColor">#14161B</item>
+        <item name="android:navigationBarColor">#14161B</item>
+    </style>
+    <style name="Theme.RemoteNow.Full" parent="Theme.RemoteNow">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

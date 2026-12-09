@@ -1,0 +1,350 @@
+using System.Diagnostics;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+
+namespace RemoteNow;
+
+/// <summary>
+/// 화면 → H.264 스트림. FFmpeg ddagrab(데스크톱 복제)로 잡고 하드웨어 인코더로 압축, AUD 단위로 잘라 WebSocket 한 메시지 = 프레임 하나.
+/// 인코더 옵션 · AUD 자르기는 DeckNow 에서 가져왔다. 서비스 모드(SYSTEM)에서는 입력 데스크톱(Default ↔ Winlogon)이 바뀌면
+/// FFmpeg 를 그 데스크톱에서 다시 띄워 UAC · 잠금 화면까지 보인다.
+/// </summary>
+public sealed class Streamer
+{
+    readonly Config _cfg;
+    public Streamer(Config cfg) { _cfg = cfg; }
+
+    public string Ffmpeg
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(_cfg.FfmpegPath) && File.Exists(_cfg.FfmpegPath)) return _cfg.FfmpegPath;
+            var dirs = new List<string> { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "ffmpeg"), FfmpegDownloader.InstallDir };
+            dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
+            var prof = Native.IsSystem ? Program.OwnerProfile : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(prof))
+            {
+                dirs.Add(Path.Combine(prof, "scoop", "apps", "ffmpeg-shared", "current", "bin"));
+                dirs.Add(Path.Combine(prof, "scoop", "apps", "ffmpeg", "current", "bin"));
+                dirs.Add(Path.Combine(prof, "AppData", "Local", "ReNow", "ffmpeg"));
+                dirs.Add(Path.Combine(prof, "AppData", "Local", "RemoteNow", "ffmpeg"));
+            }
+            foreach (var d in dirs)
+                try { var p = Path.Combine(d.Trim(), "ffmpeg.exe"); if (d.Trim().Length > 0 && File.Exists(p)) return p; } catch { }
+            return null;
+        }
+    }
+
+    List<string> _available;
+    /// <summary>실제로 돌아가는 H.264 인코더 (하드웨어 먼저, 마지막은 항상 libx264)</summary>
+    public List<string> Available
+    {
+        get
+        {
+            if (_available != null) return _available;
+            lock (this)
+            {
+                if (_available != null) return _available;
+                var list = new List<string>();
+                var ff = Ffmpeg;
+                if (ff != null)
+                {
+                    foreach (var enc in new[] { "h264_amf", "h264_nvenc", "h264_qsv" })
+                    {
+                        try
+                        {
+                            var psi = new ProcessStartInfo(ff, $"-hide_banner -loglevel error -f lavfi -i color=black:s=640x360:r=30 -frames:v 3 -c:v {enc} -f null -")
+                            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+                            using var p = Process.Start(psi);
+                            p.StandardError.ReadToEnd();
+                            if (p.WaitForExit(8000) && p.ExitCode == 0) list.Add(enc);
+                        }
+                        catch { }
+                    }
+                    list.Add("libx264");
+                }
+                return _available = list;
+            }
+        }
+    }
+    public void ResetEncoders() { _available = null; }
+
+    public string Encoder
+    {
+        get
+        {
+            var a = Available;
+            if (a.Count == 0) return "libx264";
+            return a.Contains(_cfg.Encoder) ? _cfg.Encoder : a[0];
+        }
+    }
+
+    public static readonly Dictionary<string, (int w, int fps, int kbps)> Presets = new()
+    {
+        ["low"] = (1280, 30, 3000),
+        ["mid"] = (1600, 60, 8000),
+        ["high"] = (1920, 60, 14000),
+        ["max"] = (3840, 60, 30000),
+    };
+
+    internal string Args(string source, string enc, int w, int h, int fps, int kbps, bool scale)
+    {
+        int g = Math.Max(1, fps);   // 1초마다 키프레임 → 새로 붙는 화면 · 깨짐 회복이 빠르다
+        string rate = $"-b:v {kbps}k -maxrate {kbps * 3 / 2}k -bufsize {kbps / 2}k";
+        string encArgs = enc switch
+        {
+            "h264_amf" => $"-c:v h264_amf -usage ultralowlatency -quality speed -latency 1 -rc vbr_peak {rate} -bf 0 -g {g} -async_depth 1 -aud 1 -header_spacing {g} -forced_idr 1",
+            "h264_nvenc" => $"-c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -rc vbr {rate} -bf 0 -g {g} -forced-idr 1 -bsf:v h264_metadata=aud=insert",
+            "h264_qsv" => $"-c:v h264_qsv -preset veryfast -low_delay_brc 1 {rate} -bf 0 -g {g} -bsf:v h264_metadata=aud=insert",
+            _ => $"-c:v libx264 -preset ultrafast -tune zerolatency {rate} -bf 0 -g {g} -pix_fmt yuv420p -bsf:v h264_metadata=aud=insert"
+        };
+        encArgs += " -force_key_frames \"expr:gte(t,n_forced*1)\"";
+        string fmt = enc == "libx264" ? "format=yuv420p" : "format=nv12";
+        string sc = scale ? $"scale={w}:{h}:flags=bilinear," : "";
+        return $"-hide_banner -nostdin -loglevel error -filter_complex \"{source},{sc}{fmt}[v]\" -map \"[v]\" {encArgs} -flush_packets 1 -f h264 pipe:1";
+    }
+
+    // ── 같은 설정을 보는 사람끼리 FFmpeg 하나를 나눠 쓴다 ──
+    readonly Dictionary<string, Capture> _caps = new();
+    public int Viewers { get { lock (_caps) return _caps.Values.Sum(c => c.Count); } }
+    public event Action ViewersChanged;
+
+    public async Task Serve(WebSocket ws, int mon, string quality, CancellationToken ct)
+    {
+        if (Ffmpeg == null)
+        {
+            await Send(ws, new { t = "error", error = "ffmpeg" }, ct);
+            await ws.CloseAsync(WebSocketCloseStatus.InternalServerError, "ffmpeg not found", ct);
+            return;
+        }
+        var mons = Screens.List();
+        if (mon < 0 || mon >= mons.Count) mon = Math.Max(0, mons.FindIndex(m => m.Primary));
+        var r = mons.Count > 0 ? mons[mon].Rect : new System.Drawing.Rectangle(0, 0, 1920, 1080);
+        (int w, int fps, int kbps) p = Presets.TryGetValue(quality ?? "", out var pp) ? pp : (Math.Min(_cfg.MaxWidth, 3840), _cfg.Fps, _cfg.Kbps);
+        int w = Math.Min(p.w, r.Width) & ~1;
+        int h = (int)Math.Round((double)r.Height * w / r.Width) & ~1;
+        string key = $"{mon}|{w}|{p.fps}|{p.kbps}";
+        Capture cap;
+        lock (_caps)
+        {
+            if (!_caps.TryGetValue(key, out cap)) _caps[key] = cap = new Capture(this, mon, r.Width, r.Height, w, h, p.fps, p.kbps);
+        }
+        var ch = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(90) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
+        await Send(ws, new
+        {
+            t = "info", w, h, mon, fps = p.fps, kbps = p.kbps, encoder = Encoder,
+            monitors = mons.Select((m, i) => new { i, name = $"{i + 1}", w = m.Rect.Width, h = m.Rect.Height, primary = m.Primary })
+        }, ct);
+        cap.Add(ch);
+        ViewersChanged?.Invoke();
+        try
+        {
+            var reader = ch.Reader;
+            var sendDesk = cap.Desktop;
+            await Send(ws, new { t = "desk", name = sendDesk }, ct);
+            while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+            {
+                var frame = await reader.ReadAsync(ct);
+                if (frame.Length == 0)
+                {
+                    await Send(ws, new { t = "desk", name = cap.Desktop }, ct);
+                    continue;
+                }
+                await ws.SendAsync(frame, WebSocketMessageType.Binary, true, ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
+        catch (ChannelClosedException) { }
+        finally
+        {
+            bool empty = cap.Remove(ch);
+            if (empty) lock (_caps) { if (cap.Count == 0) { _caps.Remove(key); cap.Stop(); } }
+            ViewersChanged?.Invoke();
+        }
+    }
+
+    static Task Send(WebSocket ws, object o, CancellationToken ct) => ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(o), WebSocketMessageType.Text, true, ct);
+
+    /// <summary>FFmpeg 하나 (모니터 · 크기 · fps · 비트레이트 조합)</summary>
+    sealed class Capture
+    {
+        readonly Streamer _s; readonly int _mon, _mw, _mh, _w, _h, _fps, _kbps;
+        readonly List<ChannelWriter<byte[]>> _viewers = new();
+        readonly List<byte[]> _gop = new();     // 마지막 키프레임부터의 프레임 → 새 시청자가 바로 화면을 본다
+        readonly CancellationTokenSource _cts = new();
+        public string Desktop = "Default";
+        int _fails; bool _useGdi;
+
+        public Capture(Streamer s, int mon, int mw, int mh, int w, int h, int fps, int kbps)
+        {
+            _s = s; _mon = mon; _mw = mw; _mh = mh; _w = w; _h = h; _fps = fps; _kbps = kbps;
+            new Thread(Run) { IsBackground = true, Name = "capture" }.Start();
+        }
+
+        public int Count { get { lock (_viewers) return _viewers.Count; } }
+        public void Add(Channel<byte[]> ch)
+        {
+            lock (_viewers)
+            {
+                foreach (var f in _gop) ch.Writer.TryWrite(f);
+                _viewers.Add(ch.Writer);
+            }
+        }
+        public bool Remove(Channel<byte[]> ch) { lock (_viewers) { _viewers.Remove(ch.Writer); ch.Writer.TryComplete(); return _viewers.Count == 0; } }
+        public void Stop() { _cts.Cancel(); }
+
+        void Broadcast(byte[] au, bool key)
+        {
+            lock (_viewers)
+            {
+                if (key) _gop.Clear();
+                if (_gop.Count < 240) _gop.Add(au);
+                foreach (var v in _viewers) v.TryWrite(au);   // 밀린 시청자는 이번 프레임을 놓친다 (클라이언트가 다음 키프레임까지 기다림)
+            }
+        }
+
+        void Run()
+        {
+            var ct = _cts.Token;
+            while (!ct.IsCancellationRequested)
+            {
+                string desk = Native.IsSystem ? Native.InputDesktop() : "Default";
+                if (desk != Desktop)
+                {
+                    Desktop = desk;
+                    lock (_viewers) { _gop.Clear(); foreach (var v in _viewers) v.TryWrite(Array.Empty<byte>()); }
+                }
+                var enc = _s.Encoder;
+                bool scale = _w != _mw || _h != _mh;
+                string src = _useGdi
+                    ? $"gdigrab" // 아래 Args 에서 쓰지 않음 (입력 장치라서 따로)
+                    : $"ddagrab=output_idx={_mon}:framerate={_fps}:draw_mouse=1:dup_frames=1,hwdownload,format=bgra";
+                string args = _useGdi ? GdiArgs(enc, scale) : _s.Args(src, enc, _w, _h, _fps, _kbps, scale);
+                Native.Child p = null;
+                var started = DateTime.Now;
+                try
+                {
+                    p = Native.Start(_s.Ffmpeg, args, Native.IsSystem ? "winsta0\\" + desk : null);
+                    var err = new StringBuilder();
+                    var errTask = Task.Run(() => { try { using var r = new StreamReader(p.StdErr); string l; while ((l = r.ReadLine()) != null) lock (err) if (err.Length < 4000) err.AppendLine(l); } catch { } });
+                    // 서비스 모드: 데스크톱이 바뀌면 FFmpeg 를 끊고 새 데스크톱에서 다시
+                    using var watch = Native.IsSystem ? new System.Threading.Timer(_ => { if (Native.InputDesktop() != desk) p.Kill(); }, null, 250, 250) : null;
+                    using var reg = ct.Register(() => p.Kill());
+                    Pump(p.StdOut, ct);
+                    errTask.Wait(1000);
+                    if (!ct.IsCancellationRequested && (DateTime.Now - started).TotalSeconds < 3 && Native.InputDesktop() == desk)
+                    {
+                        _fails++;
+                        Log.Write($"화면 캡처가 바로 끝남 ({(_useGdi ? "gdigrab" : "ddagrab")}, {desk}): {err.ToString().Trim()}");
+                        if (_fails >= 2 && !_useGdi) { _useGdi = true; _fails = 0; Log.Write("gdigrab 으로 바꿔 시도"); }
+                    }
+                    else _fails = 0;
+                }
+                catch (Exception ex) { Log.Write("FFmpeg 시작 실패: " + ex.Message); _fails++; }
+                finally { p?.Dispose(); }
+                if (!ct.IsCancellationRequested) Thread.Sleep(Math.Min(3000, 150 * (1 + _fails * _fails)));
+            }
+        }
+
+        string GdiArgs(string enc, bool scale)
+        {
+            var r = Screens.Rect(_mon);
+            var a = _s.Args("[0:v]format=bgra", enc, _w, _h, _fps, _kbps, scale);
+            return a.Replace("-hide_banner -nostdin -loglevel error ", $"-hide_banner -nostdin -loglevel error -f gdigrab -framerate {_fps} -draw_mouse 1 -offset_x {r.X} -offset_y {r.Y} -video_size {r.Width}x{r.Height} -i desktop ");
+        }
+
+        void Pump(Stream s, CancellationToken ct)
+        {
+            var buf = new byte[4 << 20];
+            int len = 0;
+            while (!ct.IsCancellationRequested)
+            {
+                if (len == buf.Length) { Array.Resize(ref buf, buf.Length * 2); }
+                int n;
+                try { n = s.Read(buf, len, buf.Length - len); } catch { break; }
+                if (n <= 0) break;
+                int scanFrom = Math.Max(0, len - 4);
+                len += n;
+                int start = FindAud(buf, 0, len);
+                if (start < 0) continue;
+                while (true)
+                {
+                    int next = FindAud(buf, Math.Max(start + 4, scanFrom), len);
+                    if (next < 0) break;
+                    if (HasSlice(buf, start, next, out bool key)) Broadcast(buf[start..next], key);
+                    start = next;
+                }
+                if (start > 0) { Buffer.BlockCopy(buf, start, buf, 0, len - start); len -= start; }
+            }
+        }
+    }
+
+    /// <summary>start 이후 첫 AUD NAL 의 시작 코드 위치</summary>
+    static int FindAud(byte[] d, int from, int len)
+    {
+        for (int i = Math.Max(0, from); i + 4 < len; i++)
+        {
+            if (d[i] == 0 && d[i + 1] == 0)
+            {
+                if (d[i + 2] == 1 && (d[i + 3] & 0x1F) == 9) return i > 0 && d[i - 1] == 0 ? i - 1 : i;
+                if (d[i + 2] == 0 && d[i + 3] == 1 && (d[i + 4] & 0x1F) == 9) return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>AUD 만 있는 빈 유닛은 보내지 않는다. IDR(5) · SPS(7) 가 있으면 키프레임</summary>
+    static bool HasSlice(byte[] d, int s, int e, out bool key)
+    {
+        key = false; bool slice = false;
+        for (int i = s; i + 3 < e; i++)
+            if (d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1)
+            {
+                int t = d[i + 3] & 0x1F;
+                if (t == 5 || t == 7) key = true;
+                if (t is >= 1 and <= 5) slice = true;
+            }
+        return slice;
+    }
+}
+
+/// <summary>FFmpeg 가 없으면 받아 온다 (BtbN 빌드, ReNow 와 같은 곳). 서비스 모드에서는 ProgramData 에 둔다</summary>
+public static class FfmpegDownloader
+{
+    public const string Url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
+    public static string InstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RemoteNow", "ffmpeg");
+
+    public static async Task<string> DownloadAsync(IProgress<int> progress, string dir = null)
+    {
+        dir ??= InstallDir;
+        Directory.CreateDirectory(dir);
+        string zip = Path.Combine(Path.GetTempPath(), "remotenow_ffmpeg.zip");
+        using (var http = new HttpClient())
+        {
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteNow");
+            using var resp = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead);
+            resp.EnsureSuccessStatusCode();
+            long total = resp.Content.Headers.ContentLength ?? 0, got = 0;
+            await using var src = await resp.Content.ReadAsStreamAsync();
+            await using var dst = File.Create(zip);
+            var b = new byte[1 << 16]; int n;
+            while ((n = await src.ReadAsync(b)) > 0) { await dst.WriteAsync(b.AsMemory(0, n)); got += n; if (total > 0) progress?.Report((int)(got * 100 / total)); }
+        }
+        return await Task.Run(() =>
+        {
+            string exe = null;
+            using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
+                foreach (var e in z.Entries.Where(x => x.FullName.Replace('\\', '/').Contains("/bin/") && x.Name.Length > 0 && !x.Name.StartsWith("ffplay") && !x.Name.StartsWith("ffprobe")))
+                {
+                    var d = Path.Combine(dir, e.Name);
+                    System.IO.Compression.ZipFileExtensions.ExtractToFile(e, d, true);
+                    if (e.Name.Equals("ffmpeg.exe", StringComparison.OrdinalIgnoreCase)) exe = d;
+                }
+            try { File.Delete(zip); } catch { }
+            return exe ?? throw new IOException("압축 파일에서 ffmpeg.exe 를 찾지 못함");
+        });
+    }
+}

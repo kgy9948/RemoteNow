@@ -1,0 +1,361 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.ServiceProcess;
+using System.Text;
+using System.Text.Json;
+
+namespace RemoteNow;
+
+public sealed class Status
+{
+    public string Name { get; set; } public int Port { get; set; } public string Pin { get; set; } public DateTime PinExpires { get; set; }
+    public string Fingerprint { get; set; } public string Mode { get; set; } public string Error { get; set; } public string Ffmpeg { get; set; }
+    public string Encoder { get; set; } public string Version { get; set; }
+    public List<Addr> Addresses { get; set; } = new(); public List<Dev> Devices { get; set; } = new(); public List<Sess> Sessions { get; set; } = new();
+    public sealed class Addr { public string Ip { get; set; } public string Kind { get; set; } public string Name { get; set; } }
+    public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } }
+    public sealed class Sess { public string Id { get; set; } public string Device { get; set; } public string Ip { get; set; } public DateTime Since { get; set; } }
+}
+
+/// <summary>창이 서버 쪽을 다루는 방법 (같은 프로세스의 Core, 또는 서비스 에이전트로 가는 파이프)</summary>
+public interface ICore
+{
+    Status GetStatus();
+    void NewPin(); void Forget(string id); void Kick(string id); void SetName(string name); void SetQuality(int maxW, int fps, int kbps);
+    event Action Changed;
+}
+
+/// <summary>에이전트 쪽 파이프 서버. 서비스를 설치한 사용자 · 관리자 · SYSTEM 만 열 수 있다</summary>
+public static class PipeHost
+{
+    public const string Name = "RemoteNow.Core";
+    public static void Run(Core core, CancellationToken ct)
+    {
+        var sec = new PipeSecurity();
+        sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        if (!string.IsNullOrEmpty(core.Cfg.OwnerSid))
+            try { sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(core.Cfg.OwnerSid), PipeAccessRights.ReadWrite, AccessControlType.Allow)); } catch { }
+        while (!ct.IsCancellationRequested)
+        {
+            NamedPipeServerStream pipe = null;
+            try
+            {
+                pipe = NamedPipeServerStreamAcl.Create(Name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, sec);
+                pipe.WaitForConnectionAsync(ct).GetAwaiter().GetResult();
+                var p = pipe; pipe = null;
+                Task.Run(() => Serve(core, p, ct));
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex) { Log.Write("파이프 오류: " + ex.Message); Thread.Sleep(1000); }
+            finally { pipe?.Dispose(); }
+        }
+    }
+
+    static void Serve(Core core, NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        using (pipe)
+        using (var r = new StreamReader(pipe, Encoding.UTF8))
+        using (var w = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true })
+        {
+            try
+            {
+                string line;
+                while (!ct.IsCancellationRequested && (line = r.ReadLine()) != null)
+                {
+                    var n = System.Text.Json.Nodes.JsonNode.Parse(line);
+                    string a = (string)n?["a"] ?? (string)n?["op"] ?? "";
+                    switch ((string)n?["op"])
+                    {
+                        case "newpin": core.NewPin(); break;
+                        case "forget": core.Forget((string)n["id"]); break;
+                        case "kick": core.Kick((string)n["id"]); break;
+                        case "name": core.SetName((string)n["name"]); break;
+                        case "quality": core.SetQuality((int?)n["w"] ?? 1920, (int?)n["fps"] ?? 60, (int?)n["kbps"] ?? 12000); break;
+                    }
+                    w.WriteLine(JsonSerializer.Serialize(core.GetStatus()));
+                }
+            }
+            catch { }
+        }
+    }
+}
+
+/// <summary>창 쪽: 서비스 에이전트에 파이프로 묻는다 (1초마다 상태)</summary>
+public sealed class PipeCore : ICore
+{
+    NamedPipeClientStream _p; StreamReader _r; StreamWriter _w; Status _last = new() { Mode = "system" };
+    readonly object _gate = new();
+    public event Action Changed;
+    readonly System.Threading.Timer _t;
+    public PipeCore() { _t = new System.Threading.Timer(_ => { var s = Ask(new { op = "status" }); if (s != null) Changed?.Invoke(); }, null, 0, 1000); }
+
+    Status Ask(object req)
+    {
+        lock (_gate)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    if (_p == null || !_p.IsConnected)
+                    {
+                        _p?.Dispose();
+                        _p = new NamedPipeClientStream(".", PipeHost.Name, PipeDirection.InOut);
+                        _p.Connect(1500);
+                        _r = new StreamReader(_p, Encoding.UTF8); _w = new StreamWriter(_p, new UTF8Encoding(false)) { AutoFlush = true };
+                    }
+                    _w.WriteLine(JsonSerializer.Serialize(req));
+                    var line = _r.ReadLine();
+                    if (line == null) throw new IOException("closed");
+                    _last = JsonSerializer.Deserialize<Status>(line);
+                    return _last;
+                }
+                catch (Exception ex)
+                {
+                    try { _p?.Dispose(); } catch { }
+                    _p = null;
+                    _last = new Status { Mode = "system", Error = I18n.T("서비스 에이전트에 연결하지 못함: ") + ex.Message, Name = _last?.Name, Port = _last?.Port ?? 0 };
+                }
+            }
+            return null;
+        }
+    }
+    public Status GetStatus() { lock (_gate) return _last; }
+    public void NewPin() => Ask(new { op = "newpin" });
+    public void Forget(string id) => Ask(new { op = "forget", id });
+    public void Kick(string id) => Ask(new { op = "kick", id });
+    public void SetName(string name) => Ask(new { op = "name", name });
+    public void SetQuality(int w, int fps, int kbps) => Ask(new { op = "quality", w, fps, kbps });
+}
+
+/// <summary>SYSTEM 에이전트 (서비스가 사용자 세션에 띄움)</summary>
+public static class Agent
+{
+    public static int Run()
+    {
+        using var m = new Mutex(true, "Global\\RemoteNow.Agent", out bool first);
+        if (!first) return 0;
+        var cfg = Config.Load();
+        Program.OwnerProfile = cfg.OwnerProfile;
+        var core = new Core(cfg);
+        core.Start();
+        Log.Write($"에이전트 시작 (세션 {Process.GetCurrentProcess().SessionId}, SYSTEM={Native.IsSystem})");
+        var cts = new CancellationTokenSource();
+        using var stop = new EventWaitHandle(false, EventResetMode.ManualReset, "Global\\RemoteNow.AgentStop." + Process.GetCurrentProcess().SessionId);
+        new Thread(() => PipeHost.Run(core, cts.Token)) { IsBackground = true }.Start();
+        stop.WaitOne();
+        cts.Cancel();
+        core.Stop();
+        Log.Write("에이전트 끝");
+        return 0;
+    }
+}
+
+/// <summary>Windows 서비스: 콘솔 세션이 바뀌면(로그온 · 사용자 전환 · 원격 세션 끝) 그 세션에 에이전트를 다시 띄운다</summary>
+public sealed class AgentService : ServiceBase
+{
+    Thread _t; volatile bool _stop; Native.Child _agent; uint _session = uint.MaxValue;
+    public AgentService() { ServiceName = Program.ServiceName; CanStop = true; CanShutdown = true; }
+
+    protected override void OnStart(string[] args) { _stop = false; _t = new Thread(Loop) { IsBackground = true }; _t.Start(); }
+    protected override void OnStop() { _stop = true; StopAgent(); }
+    protected override void OnShutdown() => OnStop();
+
+    int _missing;
+    /// <summary>앱을 지웠는데 서비스만 남으면 안 된다 (원격으로 SYSTEM 조작이 열린 채) → 등록한 앱 exe 가 2분 넘게 없으면 스스로 해제</summary>
+    bool AppGone()
+    {
+        try
+        {
+            var c = Config.Load();
+            if (string.IsNullOrEmpty(c.InstallPath) || File.Exists(c.InstallPath)) { _missing = 0; return false; }
+            return ++_missing > 120;
+        }
+        catch { return false; }
+    }
+
+    void Loop()
+    {
+        while (!_stop)
+        {
+            if (AppGone())
+            {
+                Log.Write("앱이 지워져서 서비스를 해제함");
+                StopAgent();
+                try { using var p = Process.Start(new ProcessStartInfo("sc.exe", $"delete {Program.ServiceName}") { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); } catch { }
+                try { Firewall.Remove(); } catch { }
+                Stop();
+                return;
+            }
+            try
+            {
+                uint s = Native.WTSGetActiveConsoleSessionId();
+                if (s != uint.MaxValue && (s != _session || _agent == null || _agent.HasExited))
+                {
+                    StopAgent();
+                    var tok = Native.SystemTokenForSession(s);
+                    try { _agent = Native.Start(Environment.ProcessPath, "--agent", "winsta0\\Default", tok); _session = s; }
+                    finally { Native.CloseHandle(tok); }
+                    Log.Write($"에이전트를 세션 {s} 에 띄움 (pid {_agent.Pid})");
+                }
+            }
+            catch (Exception ex) { Log.Write("에이전트 시작 실패: " + ex.Message); Thread.Sleep(4000); }
+            Thread.Sleep(1000);
+        }
+    }
+
+    void StopAgent()
+    {
+        if (_agent == null) return;
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting("Global\\RemoteNow.AgentStop." + _session, out var ev)) { ev.Set(); ev.Dispose(); }
+            for (int i = 0; i < 30 && !_agent.HasExited; i++) Thread.Sleep(100);
+        }
+        catch { }
+        _agent.Dispose(); _agent = null;
+    }
+}
+
+/// <summary>서비스 등록 · 해제 (관리자 프로세스에서). exe 는 관리자만 쓸 수 있는 ProgramData\RemoteNow\bin 으로 복사해서 등록한다</summary>
+public static class ServiceSetup
+{
+    public static bool Installed { get { try { using var s = new ServiceController(Program.ServiceName); _ = s.Status; return true; } catch { return false; } } }
+    public static bool Running { get { try { using var s = new ServiceController(Program.ServiceName); return s.Status == ServiceControllerStatus.Running; } catch { return false; } } }
+    public static string ServiceExe => Path.Combine(Program.ServiceDir, "bin", "RemoteNow.exe");
+
+    static int Sc(string a) { using var p = Process.Start(new ProcessStartInfo("sc.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(20000); return p.ExitCode; }
+
+    /// <summary>--install-service : 지금 사용자의 설정 · 인증서 · 페어링을 서비스 폴더로 옮기고 등록 · 시작</summary>
+    public static bool Install(string[] args)
+    {
+        if (!Native.IsAdmin) return false;
+        try
+        {
+            var dir = Program.ServiceDir;
+            Directory.CreateDirectory(Path.Combine(dir, "bin"));
+            var di = new DirectoryInfo(dir);
+            var acl = new DirectorySecurity();
+            acl.SetAccessRuleProtection(true, false);
+            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            di.SetAccessControl(acl);
+
+            var user = Config.Load();   // 이 관리자 프로세스도 같은 사용자 → 사용자 설정
+            user.OwnerSid = WindowsIdentity.GetCurrent().User?.Value ?? "";
+            user.OwnerProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrEmpty(user.FfmpegPath)) user.FfmpegPath = new Streamer(user).Ffmpeg ?? "";
+            if (string.IsNullOrEmpty(user.DownloadDir)) user.DownloadDir = Program.DownloadDir(user);
+            user.RunMode = "service";
+            user.InstallPath = Environment.ProcessPath;
+            user.Save();
+            foreach (var f in new[] { "remotenow.pfx", "remotenow.key" })
+                if (File.Exists(Path.Combine(Config.Dir, f))) File.Copy(Path.Combine(Config.Dir, f), Path.Combine(dir, f), true);
+            File.WriteAllText(Path.Combine(dir, "config.json"), File.ReadAllText(Path.Combine(Config.Dir, "config.json")));
+
+            if (Running) { Sc($"stop {Program.ServiceName}"); for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200); }
+            for (int i = 0; i < 20; i++) { try { File.Copy(Environment.ProcessPath, ServiceExe, true); break; } catch { Thread.Sleep(300); } }
+            if (!Installed)
+                Sc($"create {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"RemoteNow\"");
+            else
+                Sc($"config {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto");
+            Sc($"description {Program.ServiceName} \"RemoteNow 원격 데스크톱 (관리자 · UAC · 잠금 화면까지)\"");
+            Sc($"failure {Program.ServiceName} reset= 86400 actions= restart/2000/restart/5000/restart/10000");
+            Config.Dir = dir;
+            Firewall.Ensure(user.Port);
+            var ok = Sc($"start {Program.ServiceName}") == 0;
+            Log.Write("서비스 등록" + (ok ? "" : " (시작 실패)"));
+            return ok;
+        }
+        catch (Exception ex) { Log.Write("서비스 등록 실패: " + ex.Message); return false; }
+    }
+
+    /// <summary>--uninstall-service : 서비스 쪽 페어링 · 설정을 사용자 쪽으로 되돌리고 해제</summary>
+    public static bool Uninstall()
+    {
+        if (!Native.IsAdmin) return false;
+        try
+        {
+            Sc($"stop {Program.ServiceName}");
+            for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200);
+            Sc($"delete {Program.ServiceName}");
+            var svcCfg = Path.Combine(Program.ServiceDir, "config.json");
+            if (File.Exists(svcCfg))
+            {
+                var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(svcCfg), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                if (c != null) { c.RunMode = "admin"; c.Save(); }
+            }
+            Log.Write("서비스 해제");
+            return true;
+        }
+        catch (Exception ex) { Log.Write("서비스 해제 실패: " + ex.Message); return false; }
+    }
+
+    /// <summary>창(일반 권한)에서 관리자 권한 RemoteNow 로 등록 · 해제를 시킨다 (UAC 확인)</summary>
+    public static bool RunElevated(string arg)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath, arg) { UseShellExecute = true, Verb = "runas" });
+            p.WaitForExit(60000);
+            return p.ExitCode == 0;
+        }
+        catch { return false; }
+    }
+}
+
+/// <summary>Windows 시작 시 실행: 일반 = HKCU Run, 관리자 = 로그온 작업(가장 높은 권한, UAC 없음), 서비스 = 서비스 + 창은 HKCU Run (트레이)</summary>
+public static class Startup
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public const string TaskName = "RemoteNow";
+
+    public static void SetRun(bool on)
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+        if (on) k.SetValue("RemoteNow", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("RemoteNow", false);
+    }
+    public static bool RunSet { get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("RemoteNow") != null; } }
+
+    static int Run(string file, string a) { using var p = Process.Start(new ProcessStartInfo(file, a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return p.ExitCode; }
+    public static bool TaskExists => Run("schtasks.exe", $"/Query /TN \"{TaskName}\"") == 0;
+    public static bool RunTask() => Run("schtasks.exe", $"/Run /TN \"{TaskName}\"") == 0;
+    public static void DeleteTask() => Run("schtasks.exe", $"/Delete /F /TN \"{TaskName}\"");
+
+    /// <summary>(관리자 프로세스에서) 로그온 때 가장 높은 권한으로 창을 띄우는 작업. 사용자가 일반 권한에서도 실행할 수 있게 SD 를 준다</summary>
+    public static bool CreateTask()
+    {
+        string E(string s) => System.Security.SecurityElement.Escape(s ?? "");
+        string user = WindowsIdentity.GetCurrent().Name;
+        string sid = WindowsIdentity.GetCurrent().User?.Value;
+        string sd = sid == null ? "" : $"<SecurityDescriptor>D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;{sid})</SecurityDescriptor>";
+        string exe = Environment.ProcessPath;
+        string xml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+  <RegistrationInfo><Description>RemoteNow: 로그온하면 관리자 권한으로 실행 (UAC 창 없음)</Description>{sd}</RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{E(user)}</UserId><Delay>PT5S</Delay></LogonTrigger></Triggers>
+  <Principals><Principal id=""Author""><UserId>{E(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority></Settings>
+  <Actions Context=""Author""><Exec><Command>{E(exe)}</Command><Arguments>--tray</Arguments><WorkingDirectory>{E(Path.GetDirectoryName(exe))}</WorkingDirectory></Exec></Actions>
+</Task>";
+        string f = Path.Combine(Path.GetTempPath(), "remotenow_task_" + Guid.NewGuid().ToString("N") + ".xml");
+        try { File.WriteAllText(f, xml, Encoding.Unicode); return Run("schtasks.exe", $"/Create /F /TN \"{TaskName}\" /XML \"{f}\"") == 0; }
+        finally { try { File.Delete(f); } catch { } }
+    }
+
+    /// <summary>작업의 실행 파일이 지금 exe 인지</summary>
+    public static bool TaskPointsHere()
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\" /XML") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
+            var x = p.StandardOutput.ReadToEnd(); p.WaitForExit(10000);
+            var m = System.Text.RegularExpressions.Regex.Match(x, @"<Command>\s*""?([^<""]+?)""?\s*</Command>");
+            return m.Success && string.Equals(Path.GetFullPath(m.Groups[1].Value), Path.GetFullPath(Environment.ProcessPath), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+}

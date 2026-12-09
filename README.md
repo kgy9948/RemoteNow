@@ -1,0 +1,55 @@
+# RemoteNow
+
+**터치 · 트랙패드 · 제스처로 조작하는 원격 데스크톱 — 관리자 창 · UAC · 잠금 화면까지.**
+**A remote desktop you drive by touch, trackpad or gestures — elevated windows, UAC and the lock screen included.**
+
+**[🌐 웹사이트 · Website](https://kgy9948.github.io/RemoteNow/)** · [다운로드 · Download](../../releases/latest)
+
+> 이 앱은 Claude Code (AI) 로 만들었습니다. · This app was made with Claude Code (AI).
+
+## 기능
+- **조작 방식 4가지** (연결 중 툴바에서 바로 바꿈)
+  - 터치 마우스 — 누르면 클릭, 끌면 드래그, 길게 누르기 · 두 손가락 탭 = 우클릭, 두 손가락 = 스크롤 · 확대
+  - 터치 — 손가락이 그대로 Windows 멀티 터치 입력
+  - 드래그 마우스 (트랙패드) — 상대 이동 + 가속, 탭 클릭은 *한 손가락 = 좌 · 두 손가락 = 우* 또는 *화면 왼쪽 = 좌 · 오른쪽 = 우*, 두 손가락 스크롤, 두 번 눌러 끌기
+  - 제스처 마우스 — 빠른 획: ↑ 작업 보기 · ↓ 바탕 화면 · ← / → 뒤로 · 앞으로 · ↓→ Alt+Tab · ↖ 복사 · ↗ 붙여넣기, 천천히 끌면 커서 이동, 두 손가락 ↔ 탭 전환, 세 손가락 ↕ 볼륨, 폰을 기울이는 에어 마우스
+- **실행 방식 3가지**
+  - 일반 — UAC 없이 켜짐. 관리자 권한 창 · UAC 는 조작 불가 (Windows 의 UIPI)
+  - 관리자 — 로그온 때 작업 스케줄러로 관리자 권한 시작 (UAC 창 없음). 관리자 창까지 조작
+  - 관리자 + 서비스 — Windows 서비스(SYSTEM)가 사용자 세션에 에이전트를 띄움. **UAC 확인 창 · 잠금 화면 · Ctrl+Alt+Del** 까지 보고 조작, 로그인 전에도 연결
+- 하드웨어 H.264 (AMD AMF · NVIDIA NVENC · Intel QSV, 없으면 x264), 화질 4단계, 모니터 고르기
+- 소리 · 클립보드 주고받기 · 파일 보내기 · 특수 키(Ctrl+Alt+Del, Win, 고정 수정 키) · 물리 키보드 · 한글 입력
+- 받는 쪽: **Android 앱**, **다른 PC 의 RemoteNow**, **웹 브라우저** (Chrome · Edge · Safari 의 WebCodecs)
+- 같은 Wi-Fi 나 **Tailscale** 로 직접 연결 — 중계 서버 없음, 같은 네트워크에서 PC 자동 찾기
+- 보안: 6자리 PIN 페어링 (10분 · 한 번), 자체 인증서 HTTPS + 처음 연결 때 지문 고정, 토큰은 해시로만 저장, 페어링된 기기 관리
+
+## 앱 성격
+| 항목 | RemoteNow |
+|---|---|
+| 관리자 권한 | 선택 (일반 · 관리자 · 관리자 + 서비스) |
+| 자동 실행 | O (선택) |
+| LauncherNow 실행 버튼 | O |
+| LauncherNow 관리 · 업데이트 | O · O |
+| 앱 자체 자동 업데이트 | 확인만 |
+| 추가 테마 · 클로드 에디션 | X · X |
+| CLI | X |
+
+## 쓰는 법
+1. PC 에 RemoteNow 를 설치하고 켭니다. 모든 창 · UAC 까지 조작하려면 **설정 → 실행 방식 → 관리자 + 서비스**.
+2. 폰 · 태블릿 앱(또는 브라우저 `https://<PC 주소>:48300`)에서 PC 를 고르고, PC 화면의 **PIN** 을 넣습니다.
+3. 처음 연결할 때 보이는 인증서 지문이 PC 홈 화면의 지문과 같은지 확인하세요.
+
+화면을 보내려면 FFmpeg 가 필요합니다 — 앱의 **FFmpeg 받기** 버튼으로 한 번만 받으면 됩니다 (BtbN GPL 빌드).
+포트: TCP 48300 (HTTPS · WebSocket), UDP 48301 (같은 네트워크 찾기). 설치 때 방화벽 규칙을 엽니다.
+
+## 빌드
+- PC: .NET SDK 10 — `cd host` → `dotnet build -c Release`
+- Android: JDK 17 + Android SDK — `cd android` → `gradlew assembleRelease` (서명 키는 `android/signing/keystore.properties`, 저장소에 없음)
+- 릴리스 파일: `tools\package.ps1` (설치 프로그램 껍데기는 [DeckNow](https://github.com/kgy9948/DeckNow) 저장소의 `installer`)
+
+화면 스트리밍 · 입력 주입은 [DeckNow](https://github.com/kgy9948/DeckNow) 엔진을 다듬어 가져왔습니다.
+
+## English
+RemoteNow streams your Windows PC to an Android phone or tablet, another PC or any modern browser, straight over your Wi-Fi or Tailscale (no relay). Pick how touch becomes input: **touch mouse** (tap = click, drag = drag, long press = right click), **touch** (real Windows multi-touch), **drag mouse** (a trackpad: left/right click by finger count or by screen half, two-finger scroll, tap-and-drag) or **gesture mouse** (stroke gestures for task view, desktop, back/forward, Alt+Tab, copy/paste, three-finger volume, plus an air mouse). Run it normally, as administrator (Task Scheduler, no UAC prompt), or as a **SYSTEM service** that can see and control **UAC prompts, the lock screen and Ctrl+Alt+Del**. Hardware H.264, sound, clipboard, file transfer, monitor picker, PIN pairing and a pinned self-signed certificate. Windows 10/11.
+
+MIT License · NAMU.LABS · see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)

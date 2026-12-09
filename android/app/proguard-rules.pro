@@ -1,0 +1,1 @@
+-keepclassmembers class com.namu.remotenow.ViewerActivity$Bridge { @android.webkit.JavascriptInterface <methods>; }

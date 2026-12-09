@@ -1,0 +1,93 @@
+이 PC	This PC
+다른 PC 조작	Other PCs
+기기	Devices
+설정	Settings
+정보	About
+열기	Open
+새 PIN	New PIN
+모든 연결 끊기	Disconnect all
+끝내기	Exit
+{0} 이(가) 이 PC 에 연결함 ({1})	{0} connected to this PC ({1})
+RemoteNow · {0}대 연결 중	RemoteNow · {0} connected
+이 PC 에 접속	Connect to this PC
+관리자 + 서비스 (SYSTEM) — UAC · 잠금 화면 · 관리자 창까지 조작	Administrator + service (SYSTEM) — controls UAC, the lock screen and elevated windows
+관리자 권한 — 관리자 창까지 조작 (UAC 화면은 볼 수 없음)	Administrator — controls elevated windows (UAC prompts are not visible)
+일반 권한 — 관리자 권한 창 · UAC 는 조작할 수 없음	Normal rights — elevated windows and UAC cannot be controlled
+화면을 보내려면 FFmpeg 가 필요합니다 (한 번만 받으면 됨, 약 90MB).	FFmpeg is needed to send the screen (one-time download, about 90 MB).
+FFmpeg 받기	Get FFmpeg
+페어링 PIN	Pairing PIN
+폰 · 태블릿 앱, 다른 PC 의 RemoteNow, 또는 웹 브라우저에서 아래 주소로 들어가 PIN 을 넣으면 연결됩니다. PIN 은 10분 동안 한 번만 쓸 수 있습니다.	Open the address below in the phone/tablet app, RemoteNow on another PC or a web browser, and enter the PIN. A PIN works once, for 10 minutes.
+접속 주소	Addresses
+Tailscale · VPN	Tailscale · VPN
+같은 Wi-Fi · LAN	Same Wi-Fi · LAN
+복사	Copy
+네트워크에 연결되어 있지 않습니다.	Not connected to a network.
+브라우저에서 처음 열면 '안전하지 않음' 경고가 나옵니다 (이 PC 가 직접 만든 인증서라서). 아래 지문이 같으면 '고급 → 계속' 을 눌러도 됩니다.	Browsers warn 'Not secure' the first time (this PC made its own certificate). If the fingerprint below matches, choose 'Advanced → Continue'.
+인증서 지문	Certificate fingerprint
+지금 연결된 기기 ({0})	Connected now ({0})
+끊기	Disconnect
+없음	None
+{0}:{1:00} 남음	{0}:{1:00} left
+새로 만드는 중	Making a new one
+받는 중	Downloading
+받지 못했습니다: 	Could not download: 
+다른 PC 에서 RemoteNow 가 켜져 있으면 주소(같은 Wi-Fi 의 IP 또는 Tailscale 주소)로 연결합니다. 처음 연결할 때 그 PC 화면의 PIN 을 넣습니다.	If RemoteNow is running on the other PC, connect by its address (Wi-Fi IP or Tailscale address). The first time, enter the PIN shown on that PC.
+연결	Connect
+저장된 PC	Saved PCs
+지우기	Remove
+같은 네트워크에서 찾기	Find on this network
+찾기	Find
+찾지 못했습니다 (다른 네트워크 · Tailscale 은 주소를 직접 넣으세요)	Nothing found (on another network or Tailscale, type the address)
+페어링된 기기	Paired devices
+PIN 으로 한 번 연결한 기기는 다시 PIN 없이 연결됩니다. 잃어버렸거나 더 쓰지 않는 기기는 지우세요.	A device paired once with a PIN connects again without one. Remove devices you lost or no longer use.
+마지막 접속 {0:yyyy-MM-dd HH:mm}	Last seen {0:yyyy-MM-dd HH:mm}
+실행 방식	Run mode
+Windows 는 일반 권한 프로그램이 관리자 권한 창이나 UAC(보안 데스크톱)에 입력을 넣는 것을 막습니다. 원격으로 모든 것을 조작하려면 '관리자 + 서비스' 를 고르세요.	Windows blocks normal programs from sending input to elevated windows and UAC (the secure desktop). To control everything remotely, choose 'Administrator + service'.
+일반	Normal
+UAC 없이 바로 켜짐. 관리자 권한 창 · UAC 는 조작 불가.	Starts without UAC. Elevated windows and UAC cannot be controlled.
+관리자	Administrator
+로그온할 때 관리자 권한으로 켜짐 (작업 스케줄러, UAC 창 없음). 관리자 창까지 조작. UAC · 잠금 화면은 안 보임.	Starts elevated at logon (Task Scheduler, no UAC prompt). Controls elevated windows. UAC and the lock screen are not visible.
+관리자 + 서비스	Administrator + service
+Windows 서비스(SYSTEM)로 항상 실행. UAC 확인 창 · 잠금 화면 · Ctrl+Alt+Del 까지 조작. 로그인 전에도 연결됨.	Always runs as a Windows service (SYSTEM). Controls UAC prompts, the lock screen and Ctrl+Alt+Del. Connects even before sign-in.
+지금:	Now:
+서비스 (SYSTEM)	Service (SYSTEM)
+관리자 권한	Administrator
+일반 권한	Normal rights
+관리자 권한으로 다시 시작	Restart as administrator
+Windows 시작 시	When Windows starts
+로그온하면 트레이에서 시작	Start in the tray at logon
+PC 이름	PC name
+저장	Save
+기본 화질	Default quality
+낮음 · 1280 · 30fps · 3Mbps (모바일 데이터)	Low · 1280 · 30 fps · 3 Mbps (mobile data)
+보통 · 1600 · 60fps · 8Mbps	Medium · 1600 · 60 fps · 8 Mbps
+높음 · 1920 · 60fps · 14Mbps (권장)	High · 1920 · 60 fps · 14 Mbps (recommended)
+최고 · 원본 · 60fps · 30Mbps (유선 · 5GHz)	Max · native · 60 fps · 30 Mbps (wired · 5 GHz)
+기기 쪽 메뉴에서 연결마다 바꿀 수도 있습니다.	Each connection can also change it from the device menu.
+받은 파일	Received files
+화면 인코더	Screen encoder
+FFmpeg 없음	No FFmpeg
+언어	Language
+자동	Automatic
+다시 시작하면 적용됩니다.	Applies after a restart.
+로그 폴더 열기	Open log folder
+RemoteNow 를 Windows 서비스(SYSTEM)로 등록합니다. UAC 확인 창이 한 번 뜹니다.\n\n등록하면 이 PC 를 페어링한 기기는 UAC · 잠금 화면 · 모든 관리자 창까지 조작할 수 있습니다. 믿는 기기만 페어링하세요.	RemoteNow will be registered as a Windows service (SYSTEM). A UAC prompt appears once.\n\nOnce registered, devices paired with this PC can control UAC, the lock screen and every elevated window. Pair only devices you trust.
+서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요.	Could not register the service (UAC cancelled or an error). See host.log in the log folder.
+서비스를 해제하지 못했습니다.	Could not remove the service.
+관리자 작업을 등록하지 못했습니다 (UAC 를 취소했거나 오류).	Could not register the administrator task (UAC cancelled or an error).
+관리자 권한으로 다시 시작하지 못했습니다 (UAC 취소).	Could not restart as administrator (UAC cancelled).
+터치 · 트랙패드 · 제스처로 다루는 원격 데스크톱. 같은 Wi-Fi 나 Tailscale 로 PC 에 직접 연결합니다 (중계 서버 없음).	A remote desktop you drive by touch, trackpad or gestures. Connects straight to your PC over the same Wi-Fi or Tailscale (no relay server).
+이 앱은 Claude Code (AI) 로 만들었습니다. 소스는 GitHub 에 공개되어 있습니다 (MIT).	This app was made with Claude Code (AI). The source is public on GitHub (MIT).
+웹사이트	Website
+업데이트 확인	Check for updates
+화면 · 입력 엔진	Screen and input engine
+화면 스트리밍(FFmpeg · 하드웨어 H.264)과 입력 주입은 DeckNow 에서 가져왔습니다. FFmpeg 는 따로 받습니다 (GPL, BtbN 빌드).	Screen streaming (FFmpeg · hardware H.264) and input injection come from DeckNow. FFmpeg is downloaded separately (GPL, BtbN build).
+새 버전 {0} 이 있습니다. 릴리스 페이지를 열까요?	Version {0} is available. Open the release page?
+최신 버전입니다.	You have the latest version.
+확인하지 못했습니다: 	Could not check: 
+서비스 에이전트에 연결하지 못함: 	Could not reach the service agent: 
+WebView2 런타임이 필요합니다 (Windows 11 에는 기본으로 있음): 	The WebView2 runtime is needed (built into Windows 11): 
+{0} 의 인증서가 바뀌었습니다.\n\n저장된 지문: {1}\n지금 지문: {2}\n\nRemoteNow 를 다시 설치했거나 설정을 지웠다면 정상입니다. 아니면 다른 기기가 그 PC 인 척하는 것일 수 있습니다. 그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같을 때만 '예' 를 누르세요.	The certificate of {0} has changed.\n\nSaved fingerprint: {1}\nNow: {2}\n\nThis is normal if RemoteNow was reinstalled or its settings were cleared. Otherwise another device may be pretending to be that PC. Press 'Yes' only if it matches the fingerprint on that PC's RemoteNow home screen.
+{0} 에 처음 연결합니다.\n\n인증서 지문: {1}\n\n그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같으면 '예' 를 누르세요.	First connection to {0}.\n\nCertificate fingerprint: {1}\n\nPress 'Yes' if it matches the fingerprint on that PC's RemoteNow home screen.
+서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인).	The service is {0}, this app is {1}. Update the service to this version (UAC prompt).
+서비스 업데이트	Update service

@@ -1,0 +1,16 @@
+# RemoteNow 변경 기록 · Changelog
+
+## 1.0.0 (2026-12-09) — 첫 버전 · First release
+- PC 호스트 (Windows 10 · 11): 화면을 하드웨어 H.264(AMD AMF · NVIDIA NVENC · Intel QSV, 없으면 x264)로 보내고, 소리(WASAPI 루프백) · 입력 · 클립보드 · 파일을 주고받음.
+- 실행 방식 세 가지: 일반 · 관리자(작업 스케줄러, UAC 창 없이 로그온 때) · 관리자 + 서비스(SYSTEM — UAC 확인 창 · 잠금 화면 · Ctrl+Alt+Del 까지).
+- 조작 방식 네 가지: 터치 마우스 · 터치(진짜 멀티 터치) · 드래그 마우스(트랙패드: 손가락 수 또는 화면 좌/우로 좌·우클릭, 두 손가락 스크롤, 두 번 눌러 끌기) · 제스처 마우스(획 제스처 · 세 손가락 볼륨 · 에어 마우스).
+- 받는 쪽: Android 앱 · 다른 PC 의 RemoteNow · 웹 브라우저(WebCodecs). 같은 Wi-Fi 나 Tailscale 로 직접 연결(중계 서버 없음).
+- 보안: PIN 페어링(6자리 · 10분 · 1회), 자체 인증서 HTTPS + 처음 연결 때 지문 고정, 페어링된 기기 목록 · 지우기 · 연결 끊기.
+- 모니터 고르기, 화질 4단계, 특수 키 · 고정 수정 키, 물리 키보드 · 한글 입력, 전체 화면, 마우스 잠금.
+
+- PC host (Windows 10 · 11): streams the screen as hardware H.264 (AMD AMF · NVIDIA NVENC · Intel QSV, x264 fallback) with sound (WASAPI loopback), input, clipboard and file transfer.
+- Three run modes: normal, administrator (Task Scheduler at logon, no UAC prompt) and administrator + service (SYSTEM — controls UAC prompts, the lock screen and Ctrl+Alt+Del).
+- Four control modes: touch mouse, touch (real multi-touch), drag mouse (trackpad: left/right click by finger count or screen half, two-finger scroll, tap-and-drag) and gesture mouse (stroke gestures, three-finger volume, air mouse).
+- Clients: Android app, RemoteNow on another PC, or any web browser (WebCodecs). Direct over the same Wi-Fi or Tailscale (no relay server).
+- Security: PIN pairing (6 digits, 10 minutes, single use), self-signed HTTPS pinned on first connection, paired-device list with remove and disconnect.
+- Monitor picker, four quality presets, special keys with sticky modifiers, physical keyboard and IME input, full screen, mouse lock.

@@ -1,0 +1,225 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+
+namespace RemoteNow;
+
+public sealed class PairedDevice
+{
+    public string Id { get; set; }
+    public string Name { get; set; }
+    public string TokenHash { get; set; }
+    public DateTime Paired { get; set; }
+    public DateTime LastSeen { get; set; }
+}
+
+/// <summary>설정 (%APPDATA%\RemoteNow\config.json). 서비스 모드의 SYSTEM 에이전트도 같은 폴더(--cfgdir)를 쓴다</summary>
+public sealed class Config
+{
+    public int Port { get; set; } = 48300;
+    public string HostName { get; set; } = Environment.MachineName;
+    /// <summary>실행 방식: normal · admin(UAC) · service(관리자 · 서비스, UAC · 잠금 화면까지)</summary>
+    public string RunMode { get; set; } = "normal";
+    public bool StartWithWindows { get; set; } = true;
+    public string FfmpegPath { get; set; } = "";
+    public string Encoder { get; set; } = "auto";
+    public int MaxWidth { get; set; } = 1920;
+    public int Fps { get; set; } = 60;
+    public int Kbps { get; set; } = 12000;
+    public string Language { get; set; } = "auto";
+    /// <summary>받은 파일 폴더 (비우면 다운로드\RemoteNow)</summary>
+    public string DownloadDir { get; set; } = "";
+    /// <summary>서비스 모드: 설치한 사용자 (파이프 접근 · 다운로드 폴더 · FFmpeg 찾기)</summary>
+    public string OwnerSid { get; set; } = "";
+    public string OwnerProfile { get; set; } = "";
+    /// <summary>서비스 모드: 서비스를 등록한 앱 exe. 이 파일이 없어지면(앱 삭제) 서비스가 스스로 해제된다</summary>
+    public string InstallPath { get; set; } = "";
+    public List<PairedDevice> Devices { get; set; } = new();
+    /// <summary>Windows 클라이언트가 기억하는 PC 들 (주소 → 인증서 지문)</summary>
+    public Dictionary<string, string> KnownHosts { get; set; } = new();
+
+    /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>
+    public static string Dir = PortableDir() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteNow");
+    static string PortableDir()
+    {
+        try { var d = Path.GetDirectoryName(Environment.ProcessPath); return d != null && File.Exists(Path.Combine(d, "portable.txt")) ? Path.Combine(d, "data") : null; }
+        catch { return null; }
+    }
+    static string FilePath => Path.Combine(Dir, "config.json");
+    static readonly JsonSerializerOptions Opt = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    static readonly object Gate = new();
+
+    public static Config Load()
+    {
+        Directory.CreateDirectory(Dir);
+        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), Opt) ?? new Config(); }
+        catch (Exception ex) { Log.Write("설정을 읽지 못해 기본값으로 시작: " + ex.Message); }
+        return new Config();
+    }
+
+    public void Save()
+    {
+        lock (Gate)
+        {
+            Directory.CreateDirectory(Dir);
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opt));
+            File.Move(tmp, FilePath, true);
+        }
+    }
+}
+
+public static class Log
+{
+    static readonly object Gate = new();
+    public static event Action<string> Line;
+    public static void Write(string s)
+    {
+        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {s}";
+        lock (Gate)
+        {
+            try
+            {
+                var f = Path.Combine(Config.Dir, Native.IsSystem ? "agent.log" : "host.log");
+                if (File.Exists(f) && new FileInfo(f).Length > 2_000_000) File.Move(f, f + ".1", true);
+                File.AppendAllText(f, line + Environment.NewLine);
+            }
+            catch { }
+        }
+        try { Line?.Invoke(line); } catch { }
+    }
+}
+
+/// <summary>PIN 페어링 · 토큰. PIN 은 10분 · 한 번만 · 5번 틀리면 1분 잠금 후 새 PIN</summary>
+public sealed class Auth
+{
+    readonly Config _cfg;
+    public string Pin { get; private set; } = "";
+    public DateTime PinExpires { get; private set; }
+    int _failures; DateTime _lockedUntil;
+    public event Action Changed;
+
+    public Auth(Config cfg) { _cfg = cfg; NewPin(); }
+
+    public void NewPin()
+    {
+        Pin = Program.TestPin ?? RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        PinExpires = DateTime.Now.AddMinutes(10);
+        Changed?.Invoke();
+    }
+
+    public string CurrentPin { get { if (DateTime.Now > PinExpires) NewPin(); return Pin; } }
+
+    static string Hash(string t) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(t)));
+
+    public (string token, string error) Pair(string pin, string name)
+    {
+        if (DateTime.Now < _lockedUntil) return (null, "locked");
+        if (DateTime.Now > PinExpires) { NewPin(); return (null, "expired"); }
+        if (!CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pin ?? ""), System.Text.Encoding.UTF8.GetBytes(Pin)))
+        {
+            if (++_failures >= 5) { _failures = 0; _lockedUntil = DateTime.Now.AddMinutes(1); NewPin(); }
+            Log.Write($"PIN 틀림: {Clean(name)}");
+            return (null, "wrong");
+        }
+        _failures = 0;
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var d = new PairedDevice { Id = Guid.NewGuid().ToString("N")[..10], Name = Clean(name), TokenHash = Hash(token), Paired = DateTime.Now, LastSeen = DateTime.Now };
+        lock (_cfg.Devices) _cfg.Devices.Add(d);
+        _cfg.Save();
+        NewPin();
+        Log.Write("페어링: " + d.Name);
+        return (token, null);
+    }
+
+    public PairedDevice Check(string token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length > 200) return null;
+        var h = System.Text.Encoding.ASCII.GetBytes(Hash(token));
+        lock (_cfg.Devices)
+        {
+            var d = _cfg.Devices.FirstOrDefault(x => CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(x.TokenHash ?? ""), h));
+            if (d != null && (DateTime.Now - d.LastSeen).TotalMinutes > 5) { d.LastSeen = DateTime.Now; try { _cfg.Save(); } catch { } }
+            return d;
+        }
+    }
+
+    public bool Forget(string id)
+    {
+        bool ok; lock (_cfg.Devices) ok = _cfg.Devices.RemoveAll(x => x.Id == id) > 0;
+        if (ok) { _cfg.Save(); Changed?.Invoke(); }
+        return ok;
+    }
+
+    static string Clean(string s)
+    {
+        s = new string((s ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return s.Length == 0 ? "기기" : s.Length > 40 ? s[..40] : s;
+    }
+}
+
+/// <summary>HTTPS 용 자체 서명 인증서 (브라우저의 WebCodecs 는 보안 연결에서만 동작). 처음 한 번 만들어 config 폴더에 둔다</summary>
+public static class Cert
+{
+    static string PfxPath => Path.Combine(Config.Dir, "remotenow.pfx");
+    static string KeyPath => Path.Combine(Config.Dir, "remotenow.key");
+
+    public static X509Certificate2 LoadOrCreate()
+    {
+        try
+        {
+            if (File.Exists(PfxPath) && File.Exists(KeyPath))
+            {
+                var pass = File.ReadAllText(KeyPath).Trim();
+                var c = X509CertificateLoader.LoadPkcs12FromFile(PfxPath, pass, X509KeyStorageFlags.Exportable);
+                if (c.NotAfter > DateTime.Now.AddDays(30)) return c;
+            }
+        }
+        catch (Exception ex) { Log.Write("인증서를 읽지 못해 새로 만듦: " + ex.Message); }
+        using var rsa = RSA.Create(2048);
+        var req = new CertificateRequest($"CN=RemoteNow {Environment.MachineName}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName(Environment.MachineName); san.AddDnsName("localhost"); san.AddIpAddress(IPAddress.Loopback);
+        foreach (var a in NetAddrs.All()) if (IPAddress.TryParse(a.ip, out var ip)) san.AddIpAddress(ip);
+        req.CertificateExtensions.Add(san.Build());
+        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
+        var cert = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddYears(10));
+        var pwd = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+        Directory.CreateDirectory(Config.Dir);
+        File.WriteAllBytes(PfxPath, cert.Export(X509ContentType.Pkcs12, pwd));
+        File.WriteAllText(KeyPath, pwd);
+        Log.Write("HTTPS 인증서를 새로 만듦");
+        return X509CertificateLoader.LoadPkcs12FromFile(PfxPath, pwd, X509KeyStorageFlags.Exportable);
+    }
+
+    public static string Fingerprint(X509Certificate2 c) => Convert.ToHexString(SHA256.HashData(c.RawData));
+}
+
+/// <summary>이 PC 의 접속 주소 (LAN · Tailscale 등)</summary>
+public static class NetAddrs
+{
+    public static List<(string ip, string kind, string name)> All()
+    {
+        var list = new List<(string, string, string)>();
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) continue;
+                    var ip = ua.Address.ToString();
+                    if (ip.StartsWith("169.254.")) continue;
+                    bool vpn = ip.StartsWith("100.") || ni.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) || ni.Name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase);
+                    list.Add((ip, vpn ? "vpn" : "lan", ni.Name));
+                }
+            }
+        }
+        catch { }
+        return list.OrderBy(x => x.Item2 == "vpn" ? 1 : 0).ToList();
+    }
+}
