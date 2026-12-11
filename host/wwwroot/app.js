@@ -39,7 +39,7 @@ for (const el of document.querySelectorAll('[title]')) el.title = T(el.title);
 if (CLIENT === 'android') $('fullBtn').hidden = true;   // 앱이 이미 전체 화면
 
 // ── 설정 (이 기기) ──
-const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touchmouse' : 'touchmouse', tpClick: 'fingers', tpSpeed: 1.8, scrollDir: 'natural', longRight: true, airOn: false, airSpeed: 1, airInvert: false, zoomOn: true, q: '', mon: -1 },
+const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touchmouse' : 'touchmouse', tpClick: 'fingers', tpSpeed: 1.8, scrollDir: 'natural', longRight: true, airOn: false, airSpeed: 1, airInvert: false, zoomOn: true, q: '', mon: -1, kbOpacity: 0.85, kbScale: 1, swDecode: false, barX: null, barY: null },
   JSON.parse(localStorage.rn_set || '{}'));
 const save = () => localStorage.rn_set = JSON.stringify(S);
 let token = localStorage.rn_token || '';
@@ -174,19 +174,34 @@ function frame(d) {
   try { dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: ts += 16667, data: d })); }
   catch (e) { needKey = true; }
 }
+let pending = null, drawRaf = 0, decErrors = [], swForced = false;
+function drawPending() {
+  drawRaf = 0;
+  const f = pending; pending = null; if (!f) return;
+  if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight; layout(); }
+  g.drawImage(f, 0, 0);
+  f.close();
+  if (!$('overlay').hidden && ctl && ctl.readyState === 1) overlay('');
+}
 function makeDecoder(c) {
   codec = c;
   try { if (dec && dec.state !== 'closed') dec.close(); } catch { }
   dec = new VideoDecoder({
+    // 디코더가 낸 프레임은 화면 갱신(requestAnimationFrame) 때 가장 최근 것 하나만 그린다 (찢김 · 깜빡임 방지)
     output: f => {
-      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight; layout(); }
-      g.drawImage(f, 0, 0);
-      f.close();
-      if (!$('overlay').hidden && ctl && ctl.readyState === 1) overlay('');
+      if (pending) pending.close();
+      pending = f;
+      if (!drawRaf) drawRaf = requestAnimationFrame(drawPending);
     },
-    error: e => { console.warn(e); needKey = true; setTimeout(() => makeDecoder(codec), 50); }
+    error: e => {
+      console.warn(e); needKey = true;
+      // 하드웨어 디코더가 자꾸 실패하면 (일부 안드로이드 기기: 깜빡임 · 검은 화면) 소프트웨어로
+      const now = performance.now(); decErrors = decErrors.filter(t => now - t < 15000); decErrors.push(now);
+      if (decErrors.length >= 2 && !swForced) { swForced = true; toast(T('화면 깜빡임을 줄이려고 소프트웨어 디코딩으로 바꿨습니다')); }
+      setTimeout(() => makeDecoder(codec), 50);
+    }
   });
-  dec.configure({ codec: c, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' });
+  dec.configure({ codec: c, optimizeForLatency: true, hardwareAcceleration: S.swDecode || swForced ? 'prefer-software' : 'prefer-hardware' });
 }
 setInterval(() => {
   stat.fps = stat.frames; stat.kbps = Math.round(stat.bytes * 8 / 1000); stat.frames = 0; stat.bytes = 0;
@@ -196,7 +211,8 @@ setInterval(() => {
 // ── 화면 배치 · 확대 ──
 const view = { s: 1, x: 0, y: 0 };   // 확대 배율 · 이동 (CSS px)
 let rect = { l: 0, t: 0, w: 1, h: 1 };
-function setupCanvas() { if (info) { canvas.width = info.w; canvas.height = info.h; } layout(); }
+// 크기가 같으면 캔버스를 다시 만들지 않는다 (다시 연결할 때마다 검게 지워져 깜빡이던 것)
+function setupCanvas() { if (info && (canvas.width !== info.w || canvas.height !== info.h)) { canvas.width = info.w; canvas.height = info.h; } layout(); }
 function layout() {
   const W = innerWidth, H = innerHeight, cw = canvas.width || 16, ch = canvas.height || 9;
   const k = Math.min(W / cw, H / ch);
@@ -255,6 +271,7 @@ function applyMode() {
   $('airBtns').hidden = !(S.mode === 'gesture' && S.airOn);
   if (S.mode === 'gesture') $('gestureHint').innerHTML = [T('누르고 끌기 = 커서 이동 · 탭 = 클릭'), T('↑ 작업 보기'), T('↓ 바탕 화면'), T('← 뒤로'), T('→ 앞으로'), T('↓→ 창 전환'), T('↑← 복사'), T('↑→ 붙여넣기'), T('두 손가락 ↔ 탭 전환'), T('세 손가락 ↕ 볼륨')].join('<br>');
   air(S.mode === 'gesture' && S.airOn);
+  if (typeof applyKb === 'function') applyKb();
 }
 document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; save(); applyMode(); toast(b.textContent.trim()); });
 
@@ -313,8 +330,10 @@ function twoFinger(dxAvg, dyAvg) {
   else if (gesture.kind === 'pan') { view.x += dxAvg; view.y += dyAvg; layout(); }
   else if (gesture.kind === 'scroll') {
     const k = S.scrollDir === 'natural' ? 1 : -1;
-    gesture.acc += dyAvg * k * 4; gesture.accx += -dxAvg * k * 4;
-    if (Math.abs(gesture.acc) >= 30 || Math.abs(gesture.accx) >= 30) { scroll(gesture.acc, gesture.accx); gesture.acc = 0; gesture.accx = 0; }
+    // 휠 한 칸(120) 단위로 보낸다: 120 보다 작은 휠 값은 많은 Windows 앱(탐색기 · 오래된 앱 · 일부 게임)이 무시해서 스크롤이 안 되던 것
+    gesture.acc += dyAvg * k * 3; gesture.accx += -dxAvg * k * 3;
+    const ny = Math.trunc(gesture.acc / 120) * 120, nx = Math.trunc(gesture.accx / 120) * 120;
+    if (ny || nx) { scroll(ny, nx); gesture.acc -= ny; gesture.accx -= nx; vibrate(4); }
   }
   gesture.cx = cx; gesture.cy = cy;
 }
@@ -365,7 +384,11 @@ function touchSend(p, s) {
   touchQueue.push({ id: p.slot, x: n.x, y: n.y, s });
   if (s !== 'move') flushTouch(); else if (!touchRaf) touchRaf = requestAnimationFrame(flushTouch);
 }
-function flushTouch() { touchRaf = 0; if (touchQueue.length) { send({ t: 'touch', mon: mon(), pts: touchQueue }); touchQueue = []; } }
+function flushTouch() { touchRaf = 0; if (touchQueue.length) { send({ t: 'touch', mon: mon(), pts: touchQueue }); touchQueue = []; lastTouchSent = performance.now(); } }
+// 손가락을 멈춰 두면 pointermove 가 오지 않아 PC 쪽 터치가 시간 초과로 취소된다 → 꾹 누르기(오른쪽 클릭 네모)가 안 되던 것.
+// 닿아 있는 손가락은 0.1초마다 같은 자리로 다시 보낸다
+let lastTouchSent = 0;
+setInterval(() => { if (S.mode === 'touch' && pts.size && performance.now() - lastTouchSent > 90) for (const p of pts.values()) touchSend(p, 'move'); }, 100);
 handlers.touch = {
   down(p) { touchSend(p, 'down'); },
   move(p) { touchSend(p, 'move'); },
@@ -498,18 +521,22 @@ for (const b of document.querySelectorAll('#airBtns button')) {
 // ── 키보드 ──
 const kbd = $('kbd');
 let composing = false;
-$('kbBtn').onclick = () => { if (document.activeElement === kbd) { kbd.blur(); } else { kbd.value = ''; kbd.focus({ preventScroll: true }); } };
+// 입력 칸을 비워 두면 백스페이스를 꾹 눌러도 지울 글자가 없어 두 번째부터 이벤트가 오지 않는다 → 보이지 않는 글자 두 개를 늘 남겨 둠
+const SENT = '\u200b\u200b';
+const resetKbd = () => { kbd.value = SENT; try { kbd.setSelectionRange(SENT.length, SENT.length); } catch { } };
+$('kbBtn').onclick = () => { if (document.activeElement === kbd) { kbd.blur(); } else { resetKbd(); kbd.focus({ preventScroll: true }); } };
 kbd.addEventListener('compositionstart', () => composing = true);
-kbd.addEventListener('compositionend', e => { composing = false; if (e.data) send({ t: 'txt', text: e.data }); kbd.value = ''; });
+kbd.addEventListener('compositionend', e => { composing = false; if (e.data) send({ t: 'txt', text: e.data.replace(/\u200b/g, '') }); resetKbd(); });
 kbd.addEventListener('beforeinput', e => {
   if (e.inputType === 'deleteContentBackward' && !composing) { e.preventDefault(); combo('backspace'); }
   else if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !composing) { e.preventDefault(); combo('enter'); }
 });
 kbd.addEventListener('input', e => {
   if (composing || e.isComposing) return;
-  const v = kbd.value; if (!v) return;
-  if (mods.size && v.length === 1) combo(v.toLowerCase()); else send({ t: 'txt', text: v });
-  kbd.value = '';
+  const v = kbd.value.replace(/\u200b/g, '');
+  if (v) { if (mods.size && v.length === 1) combo(v.toLowerCase()); else send({ t: 'txt', text: v }); }
+  else if (kbd.value.length < SENT.length && !composing) combo('backspace');   // 일부 키보드는 beforeinput 없이 지움
+  resetKbd();
 });
 
 // 물리 키보드 (PC · 블루투스 키보드): e.code → 가상 키
@@ -528,6 +555,81 @@ addEventListener('keyup', e => {
   e.preventDefault(); down.delete(vk); send({ t: 'ku', vk });
 });
 addEventListener('blur', () => { for (const vk of down) send({ t: 'ku', vk }); down.clear(); });
+
+// ── 앱 키보드: 폰 키보드 대신 화면 아래에 반투명 키보드 (불투명도 · 크기 조절). 키를 PC 키보드처럼 누르고 떼므로 PC 의 한/영 · IME 가 그대로 동작 ──
+const OKB = [
+  [['Esc', 27], ['1', 49], ['2', 50], ['3', 51], ['4', 52], ['5', 53], ['6', 54], ['7', 55], ['8', 56], ['9', 57], ['0', 48], ['-', 189], ['=', 187], ['⌫', 8, 'w15']],
+  [['Tab', 9, 'w15'], ['q', 81], ['w', 87], ['e', 69], ['r', 82], ['t', 84], ['y', 89], ['u', 85], ['i', 73], ['o', 79], ['p', 80], ['[', 219], [']', 221], ['\\', 220]],
+  [['한/영', 21, 'w15'], ['a', 65], ['s', 83], ['d', 68], ['f', 70], ['g', 71], ['h', 72], ['j', 74], ['k', 75], ['l', 76], [';', 186], ["'", 222], ['Enter', 13, 'w2']],
+  [['Shift', 160, 'w2', 1], ['z', 90], ['x', 88], ['c', 67], ['v', 86], ['b', 66], ['n', 78], ['m', 77], [',', 188], ['.', 190], ['/', 191], ['↑', 38], ['Del', 46]],
+  [['Ctrl', 162, 'w15', 1], ['Win', 91, '', 1], ['Alt', 164, '', 1], ['Space', 32, 'w6'], ['←', 37], ['↓', 40], ['→', 39], ['Home', 36], ['End', 35]]
+];
+const okbMods = new Map();   // vk → { btn, lock }
+function okbRelease(vk) { const m = okbMods.get(vk); if (!m) return; send({ t: 'ku', vk }); m.btn.classList.remove('on', 'lock'); okbMods.delete(vk); }
+function okbBuild() {
+  const box = $('okbKeys'); box.innerHTML = '';
+  for (const row of OKB) {
+    const r = document.createElement('div'); r.className = 'r';
+    for (const [label, vk, cls, isMod] of row) {
+      const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+      let rep = 0, hold = 0;
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault(); b.setPointerCapture(e.pointerId); vibrate(6);
+        if (isMod) {
+          const m = okbMods.get(vk);
+          if (m) { okbRelease(vk); return; }
+          send({ t: 'kd', vk }); okbMods.set(vk, { btn: b, lock: false }); b.classList.add('on');
+          hold = setTimeout(() => { const mm = okbMods.get(vk); if (mm) { mm.lock = true; b.classList.add('lock'); } }, 450);
+          return;
+        }
+        b.classList.add('down');
+        send({ t: 'kd', vk });
+        // 꾹 누르면 반복 (Windows 키 반복과 같게: 0.4초 뒤부터 초당 약 22번)
+        rep = setTimeout(function again() { send({ t: 'kd', vk }); rep = setTimeout(again, 45); }, 400);
+      });
+      const end = () => {
+        clearTimeout(rep); clearTimeout(hold); rep = 0;
+        if (isMod) return;
+        if (!b.classList.contains('down')) return;
+        b.classList.remove('down'); send({ t: 'ku', vk });
+        for (const [mvk, m] of [...okbMods]) if (!m.lock) okbRelease(mvk);   // 한 번 누른 수정 키는 다음 키 한 번에만
+      };
+      b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); b.addEventListener('lostpointercapture', end);
+      r.appendChild(b);
+    }
+    box.appendChild(r);
+  }
+}
+okbBuild();
+function applyKb() { const k = $('okb'); k.style.opacity = S.kbOpacity; k.style.setProperty('--kbs', S.kbScale); }
+$('okbBtn').onclick = () => { const k = $('okb'); k.hidden = !k.hidden; $('okbBtn').classList.toggle('on', !k.hidden); if (!k.hidden) { kbd.blur(); applyKb(); } else for (const vk of [...okbMods.keys()]) okbRelease(vk); };
+$('okbClose').onclick = () => $('okbBtn').onclick();
+
+// ── 메뉴 옮기기: 손잡이를 끌어서 원하는 곳에 (위치는 기기에 저장) ──
+const bar = $('bar');
+function placeBar() {
+  if (S.barX == null) { bar.classList.remove('moved'); bar.style.left = ''; bar.style.top = ''; return; }
+  const w = bar.offsetWidth || 84, h = $('handle').offsetHeight || 22;
+  const x = Math.max(0, Math.min(innerWidth - w, S.barX * innerWidth - w / 2)), y = Math.max(0, Math.min(innerHeight - h, S.barY * innerHeight));
+  bar.classList.add('moved'); bar.style.left = x + 'px'; bar.style.top = y + 'px';
+}
+{
+  let drag = null, dragged = false;
+  $('handle').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; dragged = false; $('handle').setPointerCapture(e.pointerId); });
+  $('handle').addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!dragged && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    dragged = true;
+    S.barX = Math.max(0, Math.min(1, e.clientX / innerWidth)); S.barY = Math.max(0, Math.min(1, (e.clientY - 11) / innerHeight));
+    placeBar();
+  });
+  const stop = () => { if (drag && dragged) save(); drag = null; };
+  $('handle').addEventListener('pointerup', stop); $('handle').addEventListener('pointercancel', stop);
+  $('handle').addEventListener('click', e => { if (dragged) { e.stopImmediatePropagation(); dragged = false; } }, true);
+}
+addEventListener('resize', placeBar);
+placeBar();
+$('barReset').onclick = () => { S.barX = S.barY = null; save(); placeBar(); };
 
 // ── 특수 키 패널 ──
 const fk = document.querySelector('.fkeys');
@@ -567,6 +669,7 @@ $('monSel').onchange = () => { S.mon = +$('monSel').value; save(); view.s = 1; c
 // 설정
 const bindOpt = (id, key, conv = v => v) => { const el = $(id); if (el.type === 'checkbox') { el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; save(); applyMode(); }; } else { el.value = S[key]; el.onchange = () => { S[key] = conv(el.value); save(); applyMode(); }; } };
 bindOpt('tpClick', 'tpClick'); bindOpt('tpSpeed', 'tpSpeed', Number); bindOpt('scrollDir', 'scrollDir'); bindOpt('longRight', 'longRight'); bindOpt('airOn', 'airOn'); bindOpt('airSpeed', 'airSpeed', Number); bindOpt('airInvert', 'airInvert'); bindOpt('zoomOn', 'zoomOn');
+bindOpt('kbOpacity', 'kbOpacity', Number); bindOpt('kbScale', 'kbScale', Number); bindOpt('swDecode', 'swDecode');
 $('setBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; $('about').textContent = 'RemoteNow · ' + location.host + ' · ' + ({ system: T('서비스 (SYSTEM)'), admin: T('관리자 권한') }[hostMode] || T('일반 권한: 관리자 권한 창은 조작되지 않습니다')); };
 $('setClose').onclick = () => $('settings').hidden = true;
 $('forgetBtn').onclick = () => { if (confirm(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem('rn_token'); token = ''; teardown(); startPair(''); } };

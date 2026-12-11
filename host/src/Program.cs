@@ -10,6 +10,8 @@ namespace RemoteNow;
 ///  --agent              SYSTEM 에이전트 (서비스가 사용자 세션에 띄움): 서버 · 캡처 · 입력. 창 없음.
 ///  --service            Windows 서비스 본체: 에이전트를 지금 콘솔 세션에 띄우고 지켜본다.
 ///  --install-service / --uninstall-service   (관리자) 서비스 등록 · 해제
+///  --boot               작업 스케줄러 '부팅 시' 작업 본체 (SYSTEM): 서비스와 같은 감시 루프
+///  --install-boottask / --uninstall-boottask (관리자) 부팅 작업 등록 · 해제
 ///  --connect 주소        다른 PC 에 바로 연결 (Windows 클라이언트)
 /// </summary>
 public static class Program
@@ -41,6 +43,17 @@ public static class Program
         {
             if (args.Contains("--service")) { Config.Dir = ServiceDir; ServiceBase.Run(new AgentService()); return 0; }
             if (args.Contains("--agent")) { Config.Dir = ServiceDir; return Agent.Run(); }
+            if (args.Contains("--boot"))
+            {
+                Config.Dir = ServiceDir;
+                using var bm = new Mutex(true, "Global\\RemoteNow.Boot", out bool bfirst);
+                if (!bfirst) return 0;
+                Log.Write("부팅 작업 시작 (SYSTEM=" + Native.IsSystem + ")");
+                new AgentService().RunBlocking();
+                return 0;
+            }
+            if (args.Contains("--install-boottask")) return ServiceSetup.Install(args, true) ? 0 : 1;
+            if (args.Contains("--uninstall-boottask")) return ServiceSetup.Uninstall() ? 0 : 1;
             if (args.Contains("--install-service")) return ServiceSetup.Install(args) ? 0 : 1;
             if (args.Contains("--uninstall-service")) return ServiceSetup.Uninstall() ? 0 : 1;
             if (args.Contains("--create-task")) return Native.IsAdmin && Startup.CreateTask() ? 0 : 1;
@@ -90,7 +103,9 @@ public static class Program
         I18n.Init(cfg0.Language);
         bool hidden = args.Contains("--tray") && !ShowOnce.Take();
         ICore core;
-        if (ServiceSetup.Running) core = new PipeCore();
+        // 부팅 작업 방식이면 에이전트(로그인 전부터 실행 중)가 파이프를 열 때까지 잠깐 기다린다
+        if (cfg0.RunMode == "boottask" && !BootTask.AgentUp) for (int i = 0; i < 50 && !BootTask.AgentUp; i++) Thread.Sleep(200);
+        if (ServiceSetup.Running || BootTask.AgentUp) core = new PipeCore();
         else
         {
             var local = new Core(Config.Load());

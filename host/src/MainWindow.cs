@@ -224,7 +224,7 @@ public sealed class MainWindow : Form
         if (st.Mode == "system" && !string.IsNullOrEmpty(st.Version) && st.Version != Program.Version)
         {
             P(string.Format(T("서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인)."), st.Version, Program.Version), Warn);
-            Row(Btn(T("서비스 업데이트"), (s, e) => { if (!ServiceSetup.RunElevated("--install-service")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); }, true));
+            Row(Btn(T("서비스 업데이트"), (s, e) => { if (!ServiceSetup.RunElevated(Config.Load().RunMode == "boottask" ? "--install-boottask" : "--install-service")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); }, true));
         }
         if (st.Mode != "system" && string.IsNullOrEmpty(st.Ffmpeg))
         {
@@ -342,7 +342,7 @@ public sealed class MainWindow : Form
         H(T("설정"));
         Sec(T("실행 방식"));
         P(T("Windows 는 일반 권한 프로그램이 관리자 권한 창이나 UAC(보안 데스크톱)에 입력을 넣는 것을 막습니다. 원격으로 모든 것을 조작하려면 '관리자 + 서비스' 를 고르세요."));
-        string cur = Shot.Mode ?? (ServiceSetup.Installed ? "service" : cfg.RunMode == "admin" ? "admin" : "normal");
+        string cur = Shot.Mode ?? (ServiceSetup.Installed ? "service" : cfg.RunMode == "boottask" && BootTask.Exists ? "boottask" : cfg.RunMode == "admin" ? "admin" : "normal");
         void Mode(string id, string title, string desc)
         {
             var rb = new RadioButton { Text = title, Checked = cur == id, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
@@ -353,6 +353,7 @@ public sealed class MainWindow : Form
         Mode("normal", T("일반"), T("UAC 없이 바로 켜짐. 관리자 권한 창 · UAC 는 조작 불가."));
         Mode("admin", T("관리자"), T("로그온할 때 관리자 권한으로 켜짐 (작업 스케줄러, UAC 창 없음). 관리자 창까지 조작. UAC · 잠금 화면은 안 보임."));
         Mode("service", T("관리자 + 서비스"), T("Windows 서비스(SYSTEM)로 항상 실행. UAC 확인 창 · 잠금 화면 · Ctrl+Alt+Del 까지 조작. 로그인 전에도 연결됨."));
+        Mode("boottask", T("관리자 + 작업 스케줄러 (부팅 시 · 잠금 화면부터)"), T("작업 스케줄러에 '컴퓨터를 시작할 때 · SYSTEM' 작업으로 등록. Windows 가 켜지면 로그인 전 잠금 화면부터 자동 실행되어 연결 · 조작됩니다 (서비스 대신 작업 스케줄러를 쓰고 싶을 때)."));
         Row(Inline(T("지금:"), Sub, 9.5f), Inline(st.Mode switch { "system" => T("서비스 (SYSTEM)"), "admin" => T("관리자 권한"), _ => T("일반 권한") }, Fg, 9.5f, true));
         if (st.Mode == "normal" && cur == "admin")
             Row(Btn(T("관리자 권한으로 다시 시작"), (s, e) => RestartElevated(), true));
@@ -393,16 +394,17 @@ public sealed class MainWindow : Form
     void ApplyMode(string mode)
     {
         var cfg = Config.Load();
-        if (mode == "service")
+        if (mode == "service" || mode == "boottask")
         {
+            string arg = mode == "service" ? "--install-service" : "--install-boottask";
             if (MessageBox.Show(this, T("RemoteNow 를 Windows 서비스(SYSTEM)로 등록합니다. UAC 확인 창이 한 번 뜹니다.\n\n등록하면 이 PC 를 페어링한 기기는 UAC · 잠금 화면 · 모든 관리자 창까지 조작할 수 있습니다. 믿는 기기만 페어링하세요."), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { Show("settings"); return; }
-            if (!ServiceSetup.RunElevated("--install-service")) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); Show("settings"); return; }
+            if (!ServiceSetup.RunElevated(arg)) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); Show("settings"); return; }
             Startup.SetRun(true);
             if (Startup.TaskExists) ElevatedTask(false);
             Restart("--tray");
             return;
         }
-        if (ServiceSetup.Installed && !ServiceSetup.RunElevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "RemoteNow"); Show("settings"); return; }
+        if ((ServiceSetup.Installed || BootTask.Exists) && !ServiceSetup.RunElevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "RemoteNow"); Show("settings"); return; }
         cfg = Config.Load();
         cfg.RunMode = mode; cfg.Save();
         if (mode == "admin")
@@ -456,6 +458,14 @@ public sealed class MainWindow : Form
         P(T("터치 · 트랙패드 · 제스처로 다루는 원격 데스크톱. 같은 Wi-Fi 나 Tailscale 로 PC 에 직접 연결합니다 (중계 서버 없음)."), Fg);
         P(T("이 앱은 Claude Code (AI) 로 만들었습니다. 소스는 GitHub 에 공개되어 있습니다 (MIT)."));
         Row(Btn("GitHub", (s, e) => Open("https://github.com/kgy9948/RemoteNow")), Btn(T("웹사이트"), (s, e) => Open("https://kgy9948.github.io/RemoteNow/")), Btn(T("업데이트 확인"), async (s, e) => await CheckUpdate((Button)s)));
+        Sec(T("문의 · 후원"));
+        Row(Btn(T("버그 리포트"), (s, e) => NamuLabs.SupportCore.ShowBugReport(this, new NamuLabs.SupportInfo
+            {
+                App = "RemoteNow", Version = Program.Version, ReportDir = Path.Combine(Config.Dir, "reports"),
+                Files = { Path.Combine(Config.Dir, "host.log"), Path.Combine(Program.ServiceDir, "host.log"), Path.Combine(Config.Dir, "config.json") },
+                English = I18n.English, Dark = Fg.GetBrightness() > 0.5f, Accent = Color.FromArgb(46, 139, 255)
+            })),
+            Btn(T("이메일"), (s, e) => NamuLabs.SupportCore.OpenEmail()), Btn("X", (s, e) => NamuLabs.SupportCore.OpenX()), Btn(T("후원"), (s, e) => NamuLabs.SupportCore.OpenDonate()));
         Sec(T("화면 · 입력 엔진"));
         P(T("화면 스트리밍(FFmpeg · 하드웨어 H.264)과 입력 주입은 DeckNow 에서 가져왔습니다. FFmpeg 는 따로 받습니다 (GPL, BtbN 빌드)."));
     }

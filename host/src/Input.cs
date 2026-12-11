@@ -16,11 +16,20 @@ public static class Input
     static IntPtr _desk;
     public static string Desktop { get; private set; } = "Default";
     static bool _touchReady;
+    static System.Threading.Timer _touchWatch;
+    static long _lastTouchMsg;
 
     static Input()
     {
         var t = new Thread(Loop) { IsBackground = true, Name = "input" };
         t.Start();
+        // 손가락을 댄 채로 연결이 끊기면 PC 쪽 터치가 눌린 채 남지 않게: 2초 동안 터치 소식이 없으면 취소
+        // (클라이언트는 손가락이 닿아 있는 동안 0.1초마다 위치를 다시 보냄)
+        _touchWatch = new System.Threading.Timer(_ =>
+        {
+            if (Contacts.Count > 0 && Environment.TickCount64 - _lastTouchMsg > 2000)
+                Post(() => { if (Contacts.Count > 0) Touch(Contacts.Keys.Select(id => (id, 0.0, 0.0, "cancel")).ToList(), Rectangle.Empty); });
+        }, null, 1000, 1000);
     }
 
     static void Loop()
@@ -62,6 +71,7 @@ public static class Input
             {
                 var r = Mon(n);
                 var pts = (n["pts"] as JsonArray)?.Select(p => (id: (int)((int?)p["id"] ?? 0), x: (double?)p["x"] ?? 0, y: (double?)p["y"] ?? 0, s: (string)p["s"] ?? "move")).ToList();
+                _lastTouchMsg = Environment.TickCount64;
                 if (pts != null && pts.Count > 0) Post(() => Touch(pts, r));
                 break;
             }

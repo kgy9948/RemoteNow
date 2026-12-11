@@ -158,7 +158,11 @@ public static class Agent
 public sealed class AgentService : ServiceBase
 {
     Thread _t; volatile bool _stop; Native.Child _agent; uint _session = uint.MaxValue;
+    /// <summary>서비스가 아니라 작업 스케줄러 '부팅 시' 작업(--boot)으로 실행 중</summary>
+    public bool ViaTask;
     public AgentService() { ServiceName = Program.ServiceName; CanStop = true; CanShutdown = true; }
+    /// <summary>--boot: 서비스 관리자 없이 같은 감시 루프를 이 스레드에서 돈다 (작업을 지우거나 stop-boot 파일이 생기면 끝)</summary>
+    public void RunBlocking() { ViaTask = true; _stop = false; Loop(); }
 
     protected override void OnStart(string[] args) { _stop = false; _t = new Thread(Loop) { IsBackground = true }; _t.Start(); }
     protected override void OnStop() { _stop = true; StopAgent(); }
@@ -183,13 +187,15 @@ public sealed class AgentService : ServiceBase
         {
             if (AppGone())
             {
-                Log.Write("앱이 지워져서 서비스를 해제함");
+                Log.Write("앱이 지워져서 " + (ViaTask ? "부팅 작업" : "서비스") + "을 해제함");
                 StopAgent();
-                try { using var p = Process.Start(new ProcessStartInfo("sc.exe", $"delete {Program.ServiceName}") { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); } catch { }
+                if (ViaTask) BootTask.Delete();
+                else try { using var p = Process.Start(new ProcessStartInfo("sc.exe", $"delete {Program.ServiceName}") { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); } catch { }
                 try { Firewall.Remove(); } catch { }
-                Stop();
+                if (!ViaTask) Stop();
                 return;
             }
+            if (ViaTask && File.Exists(BootTask.StopFile)) { Log.Write("부팅 작업 끝 (해제 · 업데이트)"); StopAgent(); return; }
             try
             {
                 uint s = Native.WTSGetActiveConsoleSessionId();
@@ -230,7 +236,10 @@ public static class ServiceSetup
     static int Sc(string a) { using var p = Process.Start(new ProcessStartInfo("sc.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(20000); return p.ExitCode; }
 
     /// <summary>--install-service : 지금 사용자의 설정 · 인증서 · 페어링을 서비스 폴더로 옮기고 등록 · 시작</summary>
-    public static bool Install(string[] args)
+    public static bool Install(string[] args) => Install(args, false);
+
+    /// <summary>viaTask: 서비스 대신 작업 스케줄러 '부팅 시 · SYSTEM' 작업으로 (잠금 화면부터 실행)</summary>
+    public static bool Install(string[] args, bool viaTask)
     {
         if (!Native.IsAdmin) return false;
         try
@@ -249,7 +258,7 @@ public static class ServiceSetup
             user.OwnerProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (string.IsNullOrEmpty(user.FfmpegPath)) user.FfmpegPath = new Streamer(user).Ffmpeg ?? "";
             if (string.IsNullOrEmpty(user.DownloadDir)) user.DownloadDir = Program.DownloadDir(user);
-            user.RunMode = "service";
+            user.RunMode = viaTask ? "boottask" : "service";
             user.InstallPath = Environment.ProcessPath;
             user.Save();
             foreach (var f in new[] { "remotenow.pfx", "remotenow.key" })
@@ -257,7 +266,19 @@ public static class ServiceSetup
             File.WriteAllText(Path.Combine(dir, "config.json"), File.ReadAllText(Path.Combine(Config.Dir, "config.json")));
 
             if (Running) { Sc($"stop {Program.ServiceName}"); for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200); }
+            BootTask.StopRunning();
             for (int i = 0; i < 20; i++) { try { File.Copy(Environment.ProcessPath, ServiceExe, true); break; } catch { Thread.Sleep(300); } }
+            if (viaTask)
+            {
+                // 서비스와 같이 두면 에이전트가 둘이 되므로 서비스는 지운다
+                if (Installed) Sc($"delete {Program.ServiceName}");
+                Config.Dir = dir;
+                Firewall.Ensure(user.Port);
+                bool made = BootTask.Create(ServiceExe) && BootTask.Start();
+                Log.Write("부팅 작업 등록" + (made ? "" : " (실패)"));
+                return made;
+            }
+            BootTask.Delete();
             if (!Installed)
                 Sc($"create {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"RemoteNow\"");
             else
@@ -279,9 +300,14 @@ public static class ServiceSetup
         if (!Native.IsAdmin) return false;
         try
         {
-            Sc($"stop {Program.ServiceName}");
-            for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200);
-            Sc($"delete {Program.ServiceName}");
+            if (Installed)
+            {
+                Sc($"stop {Program.ServiceName}");
+                for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200);
+                Sc($"delete {Program.ServiceName}");
+            }
+            BootTask.StopRunning();
+            BootTask.Delete();
             var svcCfg = Path.Combine(Program.ServiceDir, "config.json");
             if (File.Exists(svcCfg))
             {
@@ -304,6 +330,53 @@ public static class ServiceSetup
             return p.ExitCode == 0;
         }
         catch { return false; }
+    }
+}
+
+/// <summary>
+/// 작업 스케줄러 '부팅 시' 작업 (SYSTEM · 가장 높은 권한): 서비스 대신 쓰는 방식. Windows 가 켜지면 로그인 전에 실행되어
+/// 콘솔 세션(잠금 화면)에 에이전트를 띄운다 → 부팅 직후 잠금 화면부터 원격 연결 · 입력 가능. exe 는 관리자만 쓸 수 있는 ProgramData\RemoteNow\bin
+/// </summary>
+public static class BootTask
+{
+    public const string Name = "RemoteNow Boot";
+    public static string StopFile => Path.Combine(Program.ServiceDir, "stop-boot");
+    static int Run(string a)
+    {
+        try { using var p = Process.Start(new ProcessStartInfo("schtasks.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return p.ExitCode; }
+        catch { return -1; }
+    }
+    public static bool Exists => Run($"/Query /TN \"{Name}\"") == 0;
+    public static void Delete() { if (Exists) Run($"/Delete /F /TN \"{Name}\""); }
+    public static bool Start() { try { File.Delete(StopFile); } catch { } return Run($"/Run /TN \"{Name}\"") == 0; }
+    /// <summary>에이전트 파이프가 열려 있는지 (부팅 작업 · 서비스 어느 쪽이든)</summary>
+    public static bool AgentUp => File.Exists(@"\\.\pipe\" + PipeHost.Name);
+
+    /// <summary>(관리자) 돌고 있는 부팅 작업을 멈춘다: stop-boot 파일 → 감시 루프가 에이전트를 끄고 끝냄 → 그래도 남으면 /End</summary>
+    public static void StopRunning()
+    {
+        if (!Exists) return;
+        try { Directory.CreateDirectory(Program.ServiceDir); File.WriteAllText(StopFile, "stop"); } catch { }
+        for (int i = 0; i < 40 && AgentUp; i++) Thread.Sleep(200);
+        Thread.Sleep(1200);
+        Run($"/End /TN \"{Name}\"");
+        try { File.Delete(StopFile); } catch { }
+    }
+
+    public static bool Create(string exe)
+    {
+        string E(string x) => System.Security.SecurityElement.Escape(x ?? "");
+        string xml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+  <RegistrationInfo><Description>RemoteNow: Windows 가 켜지면 로그인 전(잠금 화면)부터 실행 (SYSTEM)</Description></RegistrationInfo>
+  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
+  <Principals><Principal id=""Author""><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority><StartWhenAvailable>true</StartWhenAvailable><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings>
+  <Actions Context=""Author""><Exec><Command>{E(exe)}</Command><Arguments>--boot</Arguments><WorkingDirectory>{E(Path.GetDirectoryName(exe))}</WorkingDirectory></Exec></Actions>
+</Task>";
+        string f = Path.Combine(Path.GetTempPath(), "remotenow_boot_" + Guid.NewGuid().ToString("N") + ".xml");
+        try { File.WriteAllText(f, xml, Encoding.Unicode); return Run($"/Create /F /TN \"{Name}\" /XML \"{f}\"") == 0; }
+        finally { try { File.Delete(f); } catch { } }
     }
 }
 
@@ -336,7 +409,7 @@ public static class Startup
         string xml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
 <Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
   <RegistrationInfo><Description>RemoteNow: 로그온하면 관리자 권한으로 실행 (UAC 창 없음)</Description>{sd}</RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{E(user)}</UserId><Delay>PT5S</Delay></LogonTrigger></Triggers>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{E(user)}</UserId><Delay>PT0S</Delay></LogonTrigger></Triggers>
   <Principals><Principal id=""Author""><UserId>{E(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority></Settings>
   <Actions Context=""Author""><Exec><Command>{E(exe)}</Command><Arguments>--tray</Arguments><WorkingDirectory>{E(Path.GetDirectoryName(exe))}</WorkingDirectory></Exec></Actions>
