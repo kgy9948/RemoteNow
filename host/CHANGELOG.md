@@ -1,5 +1,9 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.0.3 (2026-12-16)
+- 창을 열거나(트레이에서 열 때 포함) 페이지를 새로 고칠 때 잠깐 검은 화면 · 반쯤 그린 칸으로 깨져 보이던 문제 수정.
+- Fix the window briefly showing black or half-drawn blocks when opening or refreshing pages.
+
 ## 1.0.1 (2026-12-09)
 - 서비스 모드 창 깜빡임, 첫 설치 한글, 원격 화면 아이콘 표시 수정.
 - Fix repeated window redraws, Korean installer text, and remote toolbar icon rendering.

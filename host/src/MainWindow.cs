@@ -24,6 +24,7 @@ public sealed class MainWindow : Form
 
     public MainWindow(ICore core, bool startHidden)
     {
+        NoFlicker.CloakUntilPainted(this);   // 처음 뜰 때 검은 화면 · 반쯤 그린 모습 안 보이게
         _core = core; _startHidden = startHidden;
         DoubleBuffered = true;
         Text = "RemoteNow"; BackColor = Bg; ForeColor = Fg; Font = new Font(UiFont, 10f);
@@ -73,7 +74,7 @@ public sealed class MainWindow : Form
 
     public void ShowPage(string page) => Show(page);
     public void Exit() { _exiting = true; Close(); }
-    public void Reveal() { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
+    public void Reveal() => NoFlicker.ShowSmooth(this, () => { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); });   // 트레이에서 열 때 깨져 보이지 않게
 
     void OnChanged()
     {
@@ -190,7 +191,9 @@ public sealed class MainWindow : Form
     }
     static Label Inline(string t, Color? c = null, float size = 10f, bool bold = false) => new() { Text = t, AutoSize = true, ForeColor = c ?? Fg, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, 9, 10, 0) };
 
-    void Show(string page, bool keepScroll = false, Status status = null)
+    // 그리기를 멈춘 채 페이지를 바꾸거나 새로 고치고 한 번에 그림 (새로 고칠 때 깨져 보이지 않게)
+    void Show(string page, bool keepScroll = false, Status status = null) => NoFlicker.Freeze(this, () => ShowCore(page, keepScroll, status));
+    void ShowCore(string page, bool keepScroll, Status status)
     {
         var scroll = _body.AutoScrollPosition;
         _page = page;
