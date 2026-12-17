@@ -38,6 +38,8 @@ public sealed class Config
     public List<PairedDevice> Devices { get; set; } = new();
     /// <summary>Windows 클라이언트가 기억하는 PC 들 (주소 → 인증서 지문)</summary>
     public Dictionary<string, string> KnownHosts { get; set; } = new();
+    /// <summary>Windows 클라이언트의 페어링 토큰 (PC 인증서 지문 → 토큰). 주소가 달라도 같은 PC 면 그대로 씀</summary>
+    public Dictionary<string, string> HostTokens { get; set; } = new();
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>
     public static string Dir = PortableDir() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteNow");

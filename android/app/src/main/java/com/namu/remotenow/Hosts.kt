@@ -35,6 +35,16 @@ object Hosts {
         save(c, l)
     }
 
+    // ── 토큰: PC 인증서 지문별 (주소가 달라도 같은 PC 면 다시 페어링하지 않음) ──
+    private fun tokens(c: Context) = c.getSharedPreferences("tokens", Context.MODE_PRIVATE)
+    fun token(c: Context, fp: String): String = if (fp.isBlank()) "" else tokens(c).getString(fp.uppercase(), "") ?: ""
+    fun setToken(c: Context, fp: String, t: String) {
+        if (fp.isBlank()) return
+        tokens(c).edit().apply { if (t.isBlank()) remove(fp.uppercase()) else putString(fp.uppercase(), t) }.apply()
+    }
+    /** 같은 지문으로 저장된 다른 주소의 PC (같은 PC 를 다른 IP 로) */
+    fun sameHost(c: Context, fp: String): Host? = load(c).firstOrNull { it.fp.isNotBlank() && it.fp.equals(fp, ignoreCase = true) }
+
     /** "192.168.0.10" → "192.168.0.10:48300" */
     fun normalize(input: String): String {
         var s = input.trim().removePrefix("https://").removePrefix("http://").trimEnd('/')

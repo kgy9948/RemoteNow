@@ -25,15 +25,19 @@ class ViewerActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var addr: String
     private var asked = false
+    @Volatile private var fp = ""   // 이 PC 의 인증서 지문 (토큰 보관 열쇠)
 
     inner class Bridge {
         @JavascriptInterface fun close() = runOnUiThread { finish() }
+        @JavascriptInterface fun getToken(): String = Hosts.token(this@ViewerActivity, fp)
+        @JavascriptInterface fun setToken(t: String) = Hosts.setToken(this@ViewerActivity, fp, t)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         addr = intent.getStringExtra("addr") ?: run { finish(); return }
+        fp = Hosts.load(this).firstOrNull { it.addr == addr }?.fp ?: ""
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         web = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -77,14 +81,19 @@ class ViewerActivity : Activity() {
             if (x509 == null) { handler.cancel(); return }
             val fp = Hosts.fingerprint(x509)
             val saved = Hosts.load(this@ViewerActivity).firstOrNull { it.addr == addr }
-            if (saved != null && saved.fp.equals(fp, ignoreCase = true)) { handler.proceed(); return }
+            if (saved != null && saved.fp.equals(fp, ignoreCase = true)) { this@ViewerActivity.fp = fp; handler.proceed(); return }
+            // 이 주소는 처음이지만 같은 지문의 PC 를 이미 믿었으면 (내부망 IP ↔ VPN IP) 그대로 믿음
+            if (saved == null || saved.fp.isBlank()) Hosts.sameHost(this@ViewerActivity, fp)?.let { same ->
+                Hosts.upsert(this@ViewerActivity, Host(addr, saved?.name?.ifBlank { null } ?: same.name, fp))
+                this@ViewerActivity.fp = fp; handler.proceed(); return
+            }
             if (asked) { handler.cancel(); return }
             asked = true
             val msg = if (saved != null && saved.fp.isNotEmpty()) getString(R.string.cert_changed, addr, Hosts.shortFp(saved.fp), Hosts.shortFp(fp))
                       else getString(R.string.cert_first, addr, Hosts.shortFp(fp))
             AlertDialog.Builder(this@ViewerActivity).setMessage(msg).setCancelable(false)
                 .setPositiveButton(R.string.trust) { _, _ ->
-                    Hosts.upsert(this@ViewerActivity, Host(addr, saved?.name ?: "", fp)); asked = false; handler.proceed()
+                    Hosts.upsert(this@ViewerActivity, Host(addr, saved?.name ?: "", fp)); this@ViewerActivity.fp = fp; asked = false; handler.proceed()
                 }
                 .setNegativeButton(R.string.cancel) { _, _ -> handler.cancel(); finish() }.show()
         }

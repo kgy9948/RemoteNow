@@ -43,6 +43,20 @@ const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touch
   JSON.parse(localStorage.rn_set || '{}'));
 const save = () => localStorage.rn_set = JSON.stringify(S);
 let token = localStorage.rn_token || '';
+// 앱(Android · Windows 클라이언트)은 PC 인증서 지문별로 토큰을 보관한다. 브라우저 저장소는 주소(IP)마다 따로라서,
+// 같은 PC 에 다른 IP(내부망 ↔ VPN)로 붙으면 토큰이 없어 보이기 때문
+const nativeSet = t => { try { if (window.RNAndroid && RNAndroid.setToken) RNAndroid.setToken(t || ''); else if (CLIENT === 'win' && window.chrome && chrome.webview) chrome.webview.postMessage('token:' + (t || '')); } catch { } };
+const nativeGet = () => new Promise(res => {
+  try {
+    if (window.RNAndroid && RNAndroid.getToken) return res(RNAndroid.getToken() || '');
+    if (CLIENT === 'win' && window.chrome && chrome.webview) {
+      const h = e => { if (typeof e.data === 'string' && e.data.startsWith('token=')) { chrome.webview.removeEventListener('message', h); res(e.data.slice(6)); } };
+      chrome.webview.addEventListener('message', h); chrome.webview.postMessage('token?');
+      return setTimeout(() => { chrome.webview.removeEventListener('message', h); res(''); }, 800);
+    }
+  } catch { }
+  res('');
+});
 
 const toast = (msg, ms = 1800) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, ms); };
 const overlay = msg => { $('overlay').hidden = !msg; $('overlayText').textContent = msg || ''; };
@@ -73,7 +87,7 @@ $('pairBtn').onclick = async () => {
   try {
     const r = await fetch('api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, name }) });
     const j = await r.json();
-    if (j.token) { token = localStorage.rn_token = j.token; start(); return; }
+    if (j.token) { token = localStorage.rn_token = j.token; nativeSet(j.token); start(); return; }
     $('pairErr').textContent = j.error === 'expired' ? T('PIN 이 만료되어 새로 만들었습니다. PC 화면의 새 PIN 을 넣으세요.') : j.error === 'locked' ? T('너무 많이 틀려서 1분 동안 잠겼습니다.') : T('PIN 이 틀렸습니다.');
     $('pin').value = '';
   } catch (e) { $('pairErr').textContent = T('연결하지 못했습니다: ') + e.message; }
@@ -118,7 +132,7 @@ function connectControl() {
     else if (m.t === 'clip') { $('clipText').value = m.text; $('clip').hidden = false; }
   }, ws => {
     if (closing) return;
-    if (ws.authFailed) { localStorage.removeItem('rn_token'); token = ''; teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
+    if (ws.authFailed) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
     overlay(T('다시 연결 중…'));
     setTimeout(() => !closing && connectControl(), 1200);
   });
@@ -672,7 +686,7 @@ bindOpt('tpClick', 'tpClick'); bindOpt('tpSpeed', 'tpSpeed', Number); bindOpt('s
 bindOpt('kbOpacity', 'kbOpacity', Number); bindOpt('kbScale', 'kbScale', Number); bindOpt('swDecode', 'swDecode');
 $('setBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; $('about').textContent = 'RemoteNow · ' + location.host + ' · ' + ({ system: T('서비스 (SYSTEM)'), admin: T('관리자 권한') }[hostMode] || T('일반 권한: 관리자 권한 창은 조작되지 않습니다')); };
 $('setClose').onclick = () => $('settings').hidden = true;
-$('forgetBtn').onclick = () => { if (confirm(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem('rn_token'); token = ''; teardown(); startPair(''); } };
+$('forgetBtn').onclick = () => { if (confirm(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(''); } };
 
 // 소리
 let actx = null, anode = null;
@@ -727,6 +741,10 @@ function teardown() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && vid && vid.readyState > 1 && !closing) connectVideo(); });
 
-// 시작
-if (token) start(); else startPair('');
+// 시작: 이 주소에 토큰이 없으면 앱이 같은 PC(지문)로 받아 둔 토큰을 씀
+(async () => {
+  if (!token) { const t = await nativeGet(); if (t) token = localStorage.rn_token = t; }
+  else nativeSet(token);   // 예전 버전에서 페어링한 토큰도 앱에 옮겨 둠
+  if (token) start(); else startPair('');
+})();
 })();

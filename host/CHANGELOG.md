@@ -1,5 +1,9 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.0.4 (2026-12-17)
+- 같은 PC 에 다른 주소로 연결할 때(내부망 IP ↔ VPN · Tailscale IP) 다시 PIN 을 넣지 않아도 됩니다. Android 앱과 Windows 클라이언트가 페어링 · 인증서 확인을 주소가 아니라 PC 인증서 지문 기준으로 기억합니다. (웹 브라우저는 주소마다 저장소가 따로라 주소별로 한 번씩 페어링합니다.)
+- Connecting to the same PC at another address (LAN IP ↔ VPN or Tailscale IP) no longer asks for a new PIN. The Android app and the Windows client now remember pairing and certificate trust by the PC's certificate fingerprint instead of the address. (Web browsers keep storage per address, so they still pair once per address.)
+
 ## 1.0.3 (2026-12-16)
 - 창을 열거나(트레이에서 열 때 포함) 페이지를 새로 고칠 때 잠깐 검은 화면 · 반쯤 그린 칸으로 깨져 보이던 문제 수정.
 - Fix the window briefly showing black or half-drawn blocks when opening or refreshing pages.

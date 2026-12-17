@@ -14,10 +14,12 @@ public sealed class ViewerForm : Form
     readonly string _addr;
     readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
     bool _full; FormWindowState _prevState; FormBorderStyle _prevBorder;
+    string _fp = "";   // 이 PC 의 인증서 지문 (토큰 보관 열쇠)
 
     public ViewerForm(string addr)
     {
         _addr = addr;
+        Config.Load().KnownHosts.TryGetValue(addr, out _fp); _fp ??= "";
         Text = $"RemoteNow — {addr}"; BackColor = Color.Black; ClientSize = new Size(1280, 760); StartPosition = FormStartPosition.CenterScreen;
         try { Icon = new Icon(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")); } catch { }
         Controls.Add(_web);
@@ -48,6 +50,13 @@ public sealed class ViewerForm : Form
         {
             var m = e.TryGetWebMessageAsString();
             if (m == "fullscreen") SetFull(!_full);
+            else if (m == "token?") { var c = Config.Load(); w.PostWebMessageAsString("token=" + (_fp.Length > 0 && c.HostTokens.TryGetValue(_fp.ToUpperInvariant(), out var t) ? t : "")); }
+            else if (m != null && m.StartsWith("token:") && _fp.Length > 0)
+            {
+                var c = Config.Load(); var t = m[6..];
+                if (t.Length == 0) c.HostTokens.Remove(_fp.ToUpperInvariant()); else c.HostTokens[_fp.ToUpperInvariant()] = t;
+                c.Save();
+            }
             else if (m == "close") Close();
         };
         w.NewWindowRequested += (s, e) => { e.Handled = true; try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { } };
@@ -62,16 +71,20 @@ public sealed class ViewerForm : Form
         var cfg = Config.Load();
         if (cfg.KnownHosts.TryGetValue(_addr, out var known))
         {
-            if (string.Equals(known, fp, StringComparison.OrdinalIgnoreCase)) { e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow; return; }
+            if (string.Equals(known, fp, StringComparison.OrdinalIgnoreCase)) { _fp = fp; e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow; return; }
             var r = MessageBox.Show(this, string.Format(T("{0} 의 인증서가 바뀌었습니다.\n\n저장된 지문: {1}\n지금 지문: {2}\n\nRemoteNow 를 다시 설치했거나 설정을 지웠다면 정상입니다. 아니면 다른 기기가 그 PC 인 척하는 것일 수 있습니다. 그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같을 때만 '예' 를 누르세요."), _addr, MainWindow.ShortFp(known), MainWindow.ShortFp(fp)), "RemoteNow", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (r != DialogResult.Yes) { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
+        }
+        else if (cfg.KnownHosts.Values.Any(v => string.Equals(v, fp, StringComparison.OrdinalIgnoreCase)))
+        {
+            // 이 주소는 처음이지만 같은 지문의 PC 를 이미 믿었음 (내부망 IP ↔ VPN IP) → 묻지 않음
         }
         else
         {
             var r = MessageBox.Show(this, string.Format(T("{0} 에 처음 연결합니다.\n\n인증서 지문: {1}\n\n그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같으면 '예' 를 누르세요."), _addr, MainWindow.ShortFp(fp)), "RemoteNow", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
         }
-        cfg = Config.Load(); cfg.KnownHosts[_addr] = fp; cfg.Save();
+        cfg = Config.Load(); cfg.KnownHosts[_addr] = fp; cfg.Save(); _fp = fp;
         e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow;
     }
 
