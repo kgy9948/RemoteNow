@@ -34,7 +34,10 @@ select, input:not([type=checkbox]):not([type=range]), textarea { background:rgba
 #handle span { width:30px; height:4px; border-radius:2px; background:rgba(255,255,255,.55); }
 #tools { order:-1; width:min(620px, calc(100vw - 8px)); background:var(--panel); border:1px solid var(--line); border-top:none; border-radius:0 0 16px 16px; padding:10px; display:flex; flex-direction:column; gap:8px; max-height:80vh; overflow:auto; backdrop-filter:blur(8px); }
 #bar.collapsed #tools { display:none; }
-#bar.moved { transform:none; }
+#bar.moved { transform:none; max-height:100vh; }
+#bar.moved #handle { border-radius:12px; border-top:1px solid var(--line); }
+#bar.moved #tools { border:1px solid var(--line); border-radius:16px; max-height:calc(100vh - 30px); margin:2px 0; }
+#bar.down #tools { order:1; }
 #handle { touch-action:none; cursor:grab; }
 #okb { position:absolute; z-index:6; left:0; right:0; bottom:0; padding:4px 4px max(4px, env(safe-area-inset-bottom)); background:rgba(14,16,21,.92); border-top:1px solid var(--line); user-select:none; -webkit-user-select:none; touch-action:none; }
 #okb .okb-top { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:var(--sub); padding:0 4px 3px; }

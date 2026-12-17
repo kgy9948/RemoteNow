@@ -621,11 +621,19 @@ $('okbClose').onclick = () => $('okbBtn').onclick();
 
 // ── 메뉴 옮기기: 손잡이를 끌어서 원하는 곳에 (위치는 기기에 저장) ──
 const bar = $('bar');
+// 펼친 메뉴 전체가 항상 화면 안에: 손잡이가 화면 위쪽 절반이면 메뉴를 아래로, 아래쪽 절반이면 위로 펼침
 function placeBar() {
-  if (S.barX == null) { bar.classList.remove('moved'); bar.style.left = ''; bar.style.top = ''; return; }
-  const w = bar.offsetWidth || 84, h = $('handle').offsetHeight || 22;
-  const x = Math.max(0, Math.min(innerWidth - w, S.barX * innerWidth - w / 2)), y = Math.max(0, Math.min(innerHeight - h, S.barY * innerHeight));
-  bar.classList.add('moved'); bar.style.left = x + 'px'; bar.style.top = y + 'px';
+  if (S.barX == null) { bar.classList.remove('moved', 'down'); bar.style.left = ''; bar.style.top = ''; return; }
+  const W = innerWidth, H = innerHeight, open = !bar.classList.contains('collapsed');
+  const hh = $('handle').offsetHeight || 22;
+  const hy = Math.max(0, Math.min(H - hh, S.barY * H));          // 손잡이를 둔 높이
+  const below = hy < H / 2;
+  bar.classList.add('moved'); bar.classList.toggle('down', open && below);
+  bar.style.left = '0px'; bar.style.top = '0px';                  // 크기를 재기 전에 화면 안에 두고
+  const w = bar.offsetWidth || 84, h = bar.offsetHeight || hh;
+  const x = Math.max(0, Math.min(W - w, S.barX * W - w / 2));
+  const y = Math.max(0, Math.min(H - h, open && !below ? hy + hh - h : hy));
+  bar.style.left = x + 'px'; bar.style.top = y + 'px';
 }
 {
   let drag = null, dragged = false;
@@ -642,6 +650,7 @@ function placeBar() {
   $('handle').addEventListener('click', e => { if (dragged) { e.stopImmediatePropagation(); dragged = false; } }, true);
 }
 addEventListener('resize', placeBar);
+if (window.visualViewport) visualViewport.addEventListener('resize', placeBar);
 placeBar();
 $('barReset').onclick = () => { S.barX = S.barY = null; save(); placeBar(); };
 
@@ -658,12 +667,12 @@ $('keys').addEventListener('click', e => {
 });
 
 // ── 툴바 ──
-$('handle').onclick = () => $('bar').classList.toggle('collapsed');
+$('handle').onclick = () => { $('bar').classList.toggle('collapsed'); placeBar(); };
 $('fullBtn').onclick = () => {
   if (CLIENT === 'win' && window.chrome && chrome.webview) { chrome.webview.postMessage('fullscreen'); return; }
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
 };
-$('lockBtn').onclick = () => { pad.requestPointerLock && pad.requestPointerLock(); $('bar').classList.add('collapsed'); };
+$('lockBtn').onclick = () => { pad.requestPointerLock && pad.requestPointerLock(); $('bar').classList.add('collapsed'); placeBar(); };
 document.addEventListener('pointerlockchange', () => $('view').classList.toggle('pointer-locked', document.pointerLockElement === pad));
 $('quitBtn').onclick = () => {
   teardown();

@@ -1,5 +1,9 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.0.5 (2026-12-17)
+- 원격 화면의 메뉴를 화면 가장자리로 옮긴 뒤 펼치면 메뉴가 화면 밖으로 나가 닫을 수도 없던 문제 수정. 펼친 메뉴 전체가 항상 화면 안에 들어오고, 손잡이가 아래쪽 절반에 있으면 메뉴가 위로 펼쳐집니다 (손잡이는 둔 자리에 그대로).
+- Fix the movable menu in the remote screen going off screen (and becoming impossible to close) when opened near an edge. The whole open menu now always fits on screen, and it opens upward when the handle is in the lower half.
+
 ## 1.0.4 (2026-12-17)
 - 같은 PC 에 다른 주소로 연결할 때(내부망 IP ↔ VPN · Tailscale IP) 다시 PIN 을 넣지 않아도 됩니다. Android 앱과 Windows 클라이언트가 페어링 · 인증서 확인을 주소가 아니라 PC 인증서 지문 기준으로 기억합니다. (웹 브라우저는 주소마다 저장소가 따로라 주소별로 한 번씩 페어링합니다.)
 - Connecting to the same PC at another address (LAN IP ↔ VPN or Tailscale IP) no longer asks for a new PIN. The Android app and the Windows client now remember pairing and certificate trust by the PC's certificate fingerprint instead of the address. (Web browsers keep storage per address, so they still pair once per address.)
