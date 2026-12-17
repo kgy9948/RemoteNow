@@ -60,7 +60,7 @@ const nativeGet = () => new Promise(res => {
 
 const toast = (msg, ms = 1800) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, ms); };
 const overlay = msg => { $('overlay').hidden = !msg; $('overlayText').textContent = msg || ''; };
-const show = id => { for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== id; };
+const show = id => { for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== id; if (id === 'view') requestAnimationFrame(() => placeBar()); };
 
 // ── 페어링 ──
 async function startPair(msg) {
@@ -621,20 +621,38 @@ $('okbClose').onclick = () => $('okbBtn').onclick();
 
 // ── 메뉴 옮기기: 손잡이를 끌어서 원하는 곳에 (위치는 기기에 저장) ──
 const bar = $('bar');
-// 펼친 메뉴 전체가 항상 화면 안에: 손잡이가 화면 위쪽 절반이면 메뉴를 아래로, 아래쪽 절반이면 위로 펼침
+// 펼친 메뉴 전체가 항상 화면 안에 (노치 · 시스템 바 · 앱이 알려 준 안전 영역 안): 손잡이가 위쪽 절반이면 메뉴를 아래로, 아래쪽 절반이면 위로 펼침
+const safeBox = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'safe' }));
+function safeRect() {
+  const r = safeBox.getBoundingClientRect(), vv = window.visualViewport;
+  let l = r.left, t = r.top, R = r.right, B = r.bottom;
+  if (!(R - l > 120 && B - t > 80)) { l = 0; t = 0; R = innerWidth; B = innerHeight; }   // 안전 영역이 이상하면 화면 전체
+  if (vv && vv.height > 80) { t = Math.max(t, vv.offsetTop); B = Math.min(B, vv.offsetTop + vv.height); l = Math.max(l, vv.offsetLeft); R = Math.min(R, vv.offsetLeft + vv.width); }
+  return { l, t, r: R, b: B, w: R - l, h: B - t };
+}
 function placeBar() {
-  if (S.barX == null) { bar.classList.remove('moved', 'down'); bar.style.left = ''; bar.style.top = ''; return; }
-  const W = innerWidth, H = innerHeight, open = !bar.classList.contains('collapsed');
+  if ($('view').hidden) return;                                  // 안 보일 때는 크기를 잴 수 없음 (보일 때 다시)
+  const U = safeRect(), open = !bar.classList.contains('collapsed'), tools = $('tools');
   const hh = $('handle').offsetHeight || 22;
-  const hy = Math.max(0, Math.min(H - hh, S.barY * H));          // 손잡이를 둔 높이
-  const below = hy < H / 2;
+  tools.style.maxHeight = Math.max(60, U.h - hh - 6) + 'px';
+  tools.style.width = Math.max(120, Math.min(620, U.w - 8)) + 'px';
+  if (S.barX == null) {                                         // 기본: 안전 영역 위쪽 가운데
+    bar.classList.remove('moved', 'down');
+    bar.style.left = (U.l + U.w / 2) + 'px'; bar.style.top = U.t + 'px';
+    return;
+  }
+  const W = innerWidth, H = innerHeight;
+  const hy = Math.max(U.t, Math.min(U.b - hh, S.barY * H));      // 손잡이를 둔 높이
+  const below = hy < U.t + U.h / 2;
   bar.classList.add('moved'); bar.classList.toggle('down', open && below);
-  bar.style.left = '0px'; bar.style.top = '0px';                  // 크기를 재기 전에 화면 안에 두고
+  bar.style.left = U.l + 'px'; bar.style.top = U.t + 'px';      // 크기를 재기 전에 화면 안에 두고
   const w = bar.offsetWidth || 84, h = bar.offsetHeight || hh;
-  const x = Math.max(0, Math.min(W - w, S.barX * W - w / 2));
-  const y = Math.max(0, Math.min(H - h, open && !below ? hy + hh - h : hy));
+  const x = Math.max(U.l, Math.min(U.r - w, S.barX * W - w / 2));
+  const y = Math.max(U.t, Math.min(U.b - h, open && !below ? hy + hh - h : hy));
   bar.style.left = x + 'px'; bar.style.top = y + 'px';
 }
+window.placeBar = placeBar;
+addEventListener('rn-insets', placeBar);                        // 안드로이드 앱이 안전 영역을 알려 줄 때
 {
   let drag = null, dragged = false;
   $('handle').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; dragged = false; $('handle').setPointerCapture(e.pointerId); });

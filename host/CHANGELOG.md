@@ -1,5 +1,9 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.0.6 (2026-12-18)
+- 휴대폰에서 원격 제어할 때 메뉴 · 패널이 노치(카메라 구멍)나 시스템 바 밑으로 들어가 누를 수 없던 문제 수정. 메뉴 손잡이 · 펼친 메뉴 · 특수 키 · 설정 패널 · 앱 키보드가 가로 · 세로 · 작은 화면에서도 늘 가려지지 않는 영역 안에 놓이고, 메뉴가 화면보다 길면 메뉴 안에서 스크롤됩니다.
+- Fix the menu and panels in the remote screen sliding under the notch (camera cutout) or system bars on phones, where they could not be tapped. The menu handle, open menu, special keys, settings and app keyboard now always stay in the unobstructed area in portrait, landscape and on small screens, and a menu taller than the screen scrolls inside itself.
+
 ## 1.0.5 (2026-12-17)
 - 원격 화면의 메뉴를 화면 가장자리로 옮긴 뒤 펼치면 메뉴가 화면 밖으로 나가 닫을 수도 없던 문제 수정. 펼친 메뉴 전체가 항상 화면 안에 들어오고, 손잡이가 아래쪽 절반에 있으면 메뉴가 위로 펼쳐집니다 (손잡이는 둔 자리에 그대로).
 - Fix the movable menu in the remote screen going off screen (and becoming impossible to close) when opened near an edge. The whole open menu now always fits on screen, and it opens upward when the handle is in the lower half.

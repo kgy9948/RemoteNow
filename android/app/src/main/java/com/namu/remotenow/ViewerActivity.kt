@@ -26,6 +26,7 @@ class ViewerActivity : Activity() {
     private lateinit var addr: String
     private var asked = false
     @Volatile private var fp = ""   // 이 PC 의 인증서 지문 (토큰 보관 열쇠)
+    private var insetJs = ""          // 노치 · 시스템 바 영역 (CSS px) 을 페이지에 알리는 스크립트
 
     inner class Bridge {
         @JavascriptInterface fun close() = runOnUiThread { finish() }
@@ -49,6 +50,16 @@ class ViewerActivity : Activity() {
             settings.loadWithOverviewMode = false
             addJavascriptInterface(Bridge(), "RNAndroid")
             webViewClient = Client()
+            // 메뉴 · 패널이 노치나 시스템 바 밑으로 들어가지 않게: 가려지는 영역을 CSS 변수 (--rn-in-*) 로 알림
+            setOnApplyWindowInsetsListener { v, ins ->
+                val i = ins.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
+                val d = resources.displayMetrics.density
+                insetJs = "(function(s){s.setProperty('--rn-in-t','${i.top / d}px');s.setProperty('--rn-in-r','${i.right / d}px');" +
+                    "s.setProperty('--rn-in-b','${i.bottom / d}px');s.setProperty('--rn-in-l','${i.left / d}px');" +
+                    "dispatchEvent(new Event('rn-insets'))})(document.documentElement.style)"
+                pushInsets()
+                v.onApplyWindowInsets(ins)
+            }
         }
         setContentView(web)
         immersive()
@@ -63,6 +74,8 @@ class ViewerActivity : Activity() {
         }
     }
 
+    private fun pushInsets() { if (insetJs.isNotEmpty()) web.evaluateJavascript(insetJs, null) }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 
     @Deprecated("Deprecated in Java")
@@ -74,6 +87,8 @@ class ViewerActivity : Activity() {
     override fun onDestroy() { try { web.destroy() } catch (_: Exception) { }; super.onDestroy() }
 
     inner class Client : WebViewClient() {
+        override fun onPageFinished(view: WebView, url: String) { pushInsets() }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != addr.substringBefore(':').trim('[', ']')
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
