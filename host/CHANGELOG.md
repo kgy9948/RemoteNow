@@ -1,5 +1,18 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.3.0 (2026-12-18)
+- **PIN 없이 바로 연결** (설정 › 보안, 기본 꺼짐): 같은 Wi-Fi · Tailscale(사설 IP · 100.64/10)에서 오는 연결은 6자리 PIN 없이 바로 연결. 인터넷(공인 IP)은 그래도 PIN 필요. 켤 때 경고 창 두 번, 켜져 있는 동안 홈에 빨간 경고, 폰 · 브라우저도 연결 전에 경고.
+- **기기 기억 고침**: '서비스 업데이트' · 실행 방식을 다시 등록하면 서비스 쪽에서 페어링한 기기 목록을 사용자 설정으로 덮어써, 업데이트할 때마다 폰이 PIN 을 다시 묻던 문제. 이제 두 쪽 기기 목록을 합치고, 서비스 쪽 인증서도 그대로 둡니다 (지문이 바뀌지 않음).
+- **PC 를 켤 때**: 홈에 'PC 를 켜면 로그인 화면부터 자동 실행' 상태를 보여 주고, 설정에 같은 이름의 스위치(UAC 한 번)를 만들었습니다. 등록만 되어 있고 실제로 돌지 않으면(파일이 지워짐 등) 빨간 경고와 '부팅 실행 복구 (UAC)' 버튼.
+- 폰 앱 1.3.0: PC 를 길게 눌러 **'켜지면 바로 연결'** — PC 가 켜지고 로그인 화면에서 RemoteNow 가 뜨면 바로 연결 (최대 6분). '깨우기' 뒤에도 자동으로 기다렸다가 연결.
+
+---
+
+- **Connect without a PIN** (Settings › Security, off by default): connections from the same Wi-Fi or Tailscale (private IPs · 100.64/10) skip the 6-digit PIN. The internet (public IPs) still needs a PIN. Two warnings when turning it on, a red warning on Home while it is on, and the phone/browser warns before connecting.
+- **Remembered devices fixed**: 'Update service' or re-registering the run mode overwrote the service's paired devices with the user settings, so phones had to enter the PIN after every update. Both lists are now merged and the service's certificate is kept (the fingerprint no longer changes).
+- **When the PC turns on**: Home shows whether RemoteNow starts at the sign-in screen, with a matching switch in Settings (one UAC prompt). If it is registered but not actually running (files removed etc.), a red warning and a 'Repair start at boot (UAC)' button.
+- Phone app 1.3.0: long-press a PC → **'Connect when it turns on'** — connects as soon as the PC is on and RemoteNow is up at the sign-in screen (up to 6 minutes). 'Wake' now waits and connects automatically too.
+
 ## 1.2.1 (2026-12-18)
 - 업데이트 확인이 사이트의 releases.json 을 먼저 읽어 GitHub 요청 한도(403)에 덜 걸립니다.
 - 폰 앱도 1.2.1 로 맞췄습니다 (코드는 그대로). 1.2.0 폰에 새 버전 안내가 되풀이되던 문제를 막습니다.

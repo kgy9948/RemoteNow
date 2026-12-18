@@ -17,6 +17,8 @@ public sealed class Status
     /// <summary>실험실 튜닝 마지막 오류 · 지금 바뀌어 있는 튜닝</summary>
     public string LabError { get; set; }
     public List<string> LabActive { get; set; } = new();
+    /// <summary>PIN 없이 바로 연결이 켜져 있음</summary>
+    public bool NoPin { get; set; }
     public List<Addr> Addresses { get; set; } = new(); public List<Dev> Devices { get; set; } = new(); public List<Sess> Sessions { get; set; } = new();
     public sealed class Addr { public string Ip { get; set; } public string Kind { get; set; } public string Name { get; set; } }
     public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } }
@@ -30,6 +32,7 @@ public interface ICore
     void NewPin(); void Forget(string id); void Kick(string id); void SetName(string name); void SetQuality(int maxW, int fps, int kbps);
     void SetLab(string key, bool on);
     void RevertLabs();
+    void SetNoPin(bool on);
     event Action Changed;
 }
 
@@ -82,6 +85,7 @@ public static class PipeHost
                         case "quality": core.SetQuality((int?)n["w"] ?? 1920, (int?)n["fps"] ?? 60, (int?)n["kbps"] ?? 12000); break;
                         case "lab": core.SetLab((string)n["key"], (bool?)n["on"] ?? false); break;
                         case "labrevert": core.RevertLabs(); break;
+                        case "nopin": core.SetNoPin((bool?)n["on"] ?? false); break;
                     }
                     w.WriteLine(JsonSerializer.Serialize(core.GetStatus()));
                 }
@@ -139,6 +143,7 @@ public sealed class PipeCore : ICore
     public void SetQuality(int w, int fps, int kbps) => Ask(new { op = "quality", w, fps, kbps });
     public void SetLab(string key, bool on) => Ask(new { op = "lab", key, on });
     public void RevertLabs() => Ask(new { op = "labrevert" });
+    public void SetNoPin(bool on) => Ask(new { op = "nopin", on });
 }
 
 /// <summary>SYSTEM 에이전트 (서비스가 사용자 세션에 띄움)</summary>
@@ -271,9 +276,27 @@ public static class ServiceSetup
             user.RunMode = viaTask ? "boottask" : "service";
             user.InstallPath = Environment.ProcessPath;
             user.Save();
+            // 이미 서비스 쪽에서 페어링한 기기를 지우지 않게: 두 쪽 기기 목록을 합쳐 양쪽에 저장 (예전에는 사용자 쪽 설정으로 덮어써서 업데이트할 때마다 PIN 을 다시 물었음)
+            var svcFile = Path.Combine(dir, "config.json");
+            if (File.Exists(svcFile))
+                try
+                {
+                    var svc = JsonSerializer.Deserialize<Config>(File.ReadAllText(svcFile), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                    if (svc != null)
+                    {
+                        foreach (var d in svc.Devices ?? new())
+                            if (!user.Devices.Any(x => x.Id == d.Id || x.TokenHash == d.TokenHash)) user.Devices.Add(d);
+                        if (svc.NoPin) user.NoPin = true;
+                        foreach (var kv in svc.Labs ?? new()) if (!user.Labs.ContainsKey(kv.Key)) user.Labs[kv.Key] = kv.Value;
+                        user.Save();
+                        Log.Write($"서비스 쪽 기기 {svc.Devices?.Count ?? 0}개를 합침");
+                    }
+                }
+                catch (Exception ex) { Log.Write("서비스 설정 합치기 실패: " + ex.Message); }
+            // 인증서도 서비스 쪽 것이 있으면 그대로 둠 (지문이 바뀌면 기기들이 '인증서가 바뀌었다' 경고를 띄움)
             foreach (var f in new[] { "remotenow.pfx", "remotenow.key" })
-                if (File.Exists(Path.Combine(Config.Dir, f))) File.Copy(Path.Combine(Config.Dir, f), Path.Combine(dir, f), true);
-            File.WriteAllText(Path.Combine(dir, "config.json"), File.ReadAllText(Path.Combine(Config.Dir, "config.json")));
+                if (File.Exists(Path.Combine(Config.Dir, f)) && !File.Exists(Path.Combine(dir, f))) File.Copy(Path.Combine(Config.Dir, f), Path.Combine(dir, f), true);
+            File.WriteAllText(svcFile, File.ReadAllText(Path.Combine(Config.Dir, "config.json")));
 
             if (Running) { Sc($"stop {Program.ServiceName}"); for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200); }
             BootTask.StopRunning();

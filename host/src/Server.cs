@@ -60,11 +60,11 @@ public sealed class Server
             ctx.Response.Headers["Cache-Control"] = "no-store";
             await next();
         });
-        _app.MapGet("/api/hello", () => Results.Json(new { app = "RemoteNow", name = _cfg.HostName, version = Program.Version, fp = Fingerprint }));
+        _app.MapGet("/api/hello", (HttpContext ctx) => Results.Json(new { app = "RemoteNow", name = _cfg.HostName, version = Program.Version, fp = Fingerprint, nopin = _auth.NoPinFor(ctx.Connection.RemoteIpAddress) }));
         _app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
             JsonNode n; try { n = await JsonNode.ParseAsync(ctx.Request.Body); } catch { return Results.BadRequest(); }
-            var (token, err) = _auth.Pair((string)n?["pin"], (string)n?["name"]);
+            var (token, err) = _auth.Pair((string)n?["pin"], (string)n?["name"], ctx.Connection.RemoteIpAddress);
             return token == null ? Results.Json(new { error = err }, statusCode: 403) : Results.Json(new { token, name = _cfg.HostName });
         });
         _app.MapPost("/api/upload", (Delegate)Upload);

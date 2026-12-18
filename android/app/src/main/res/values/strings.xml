@@ -23,7 +23,7 @@
     <string name="leave_q">Disconnect?</string>
     <string name="ai_note">Made with Claude Code (AI). Source on GitHub, MIT.</string>
     <string name="get_host">Get RemoteNow for Windows</string>
-    <string name="long_hint">Long-press a PC to wake it (Wake-on-LAN) or remove it.</string>
+    <string name="long_hint">Long-press a PC to wake it (Wake-on-LAN), connect when it turns on, or remove it.</string>
     <string name="wake">Wake (Wake-on-LAN)</string>
     <string name="wake_ok">can wake</string>
     <string name="wake_sent">Wake signal sent to %1$s. It may take a while to start. (Needs Wake-on-LAN enabled on that PC and the same network.)</string>
@@ -62,4 +62,10 @@
     <string name="lab_revert">Revert all</string>
     <string name="lab_reverted">All labs are off and the changed settings are back.</string>
     <string name="lab_revert_fail">Labs are off, but some settings could not be put back (permission removed?). Set the animation scales to 1x in Developer options.</string>
+    <string name="wait_on">Connect when it turns on</string>
+    <string name="wait_title">Waiting for the PC to turn on</string>
+    <string name="wait_msg">Connects as soon as %1$s is on and RemoteNow is up (even at the sign-in screen).</string>
+    <string name="wait_elapsed">%1$d s so far · up to 6 min</string>
+    <string name="wait_up">%1$s is on. Connecting.</string>
+    <string name="wait_timeout">%1$s did not come on within 6 minutes. Check that \'Start at the sign-in screen when the PC turns on\' is on in RemoteNow on the PC.</string>
 </resources>

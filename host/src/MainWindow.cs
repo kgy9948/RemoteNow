@@ -224,6 +224,16 @@ public sealed class MainWindow : Form
         string mode = st.Mode switch { "system" => T("관리자 + 서비스 (SYSTEM) — UAC · 잠금 화면 · 관리자 창까지 조작"), "admin" => T("관리자 권한 — 관리자 창까지 조작 (UAC 화면은 볼 수 없음)"), _ => T("일반 권한 — 관리자 권한 창 · UAC 는 조작할 수 없음") };
         Row(Inline("●", st.Mode == "normal" ? Warn : Good, 10f), Inline(mode, Sub, 9.5f));
         if (!string.IsNullOrEmpty(st.Error)) P(st.Error, Bad);
+        // PC 를 껐다 켜면: 로그인 화면부터 켜지는지
+        bool boot = BootReady();
+        Row(Inline("●", boot ? Good : Warn, 10f), Inline(boot ? T("PC 를 켜면 로그인 화면부터 자동으로 실행됩니다 — 원격으로 로그인할 수 있습니다") : T("PC 를 다시 켜면 로그인하기 전까지 원격으로 연결할 수 없습니다"), boot ? Sub : Warn, 9.5f));
+        if (!boot && (ServiceSetup.Installed || Config.Load().RunMode == "boottask"))
+        {
+            P(T("부팅 실행이 등록되어 있지만 지금 돌고 있지 않습니다 (업데이트 · 삭제로 파일이 바뀌었을 수 있음). 다시 등록하세요."), Bad);
+            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!ServiceSetup.RunElevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); else Restart("--tray"); }, true));
+        }
+        else if (!boot) Row(Btn(T("로그인 화면부터 켜기 (UAC)"), (s, e) => ApplyMode("boottask"), true));
+        if (st.NoPin) P(T("⚠ PIN 없이 바로 연결이 켜져 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 PIN 없이 이 PC 를 조작할 수 있습니다. (설정 › 보안 에서 끄기)"), Bad);
         if (st.Mode == "system" && !string.IsNullOrEmpty(st.Version) && st.Version != Program.Version)
         {
             P(string.Format(T("서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인)."), st.Version, Program.Version), Warn);
@@ -370,6 +380,30 @@ public sealed class MainWindow : Form
         if (st.Mode == "normal" && cur == "admin")
             Row(Btn(T("관리자 권한으로 다시 시작"), (s, e) => RestartElevated(), true));
 
+        Sec(T("PC 를 켤 때"));
+        var bootCb = new CheckBox { Text = T("PC 가 켜지면 로그인 화면부터 자동 실행 (원격 로그인 가능 · UAC 한 번)"), Checked = BootReady(), AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f) };
+        bootCb.CheckedChanged += (s, e) =>
+        {
+            if (bootCb.Checked == BootReady()) return;
+            if (bootCb.Checked) ApplyMode("boottask");
+            else if (MessageBox.Show(this, T("끄면 PC 를 다시 켰을 때 로그인하기 전까지 원격으로 연결할 수 없습니다. 끌까요? (UAC 확인)"), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK) ApplyMode("admin");
+            else bootCb.Checked = true;
+        };
+        _flow.Controls.Add(bootCb);
+        P(T("Windows 가 켜지면 작업 스케줄러(SYSTEM)가 RemoteNow 를 먼저 실행하고, 로그인 화면이 뜨면 거기에 바로 붙습니다. 폰 · 다른 PC 에서 PC 가 켜진 것을 찾아 연결해 로그인할 수 있습니다. 위 '실행 방식' 의 '관리자 + 작업 스케줄러' 와 같습니다."), indent: 20);
+
+        Sec(T("보안"));
+        var noPin = new CheckBox { Text = T("PIN 없이 바로 연결 (같은 Wi-Fi · Tailscale 에서만)"), Checked = st.NoPin, AutoSize = true, ForeColor = st.NoPin ? Bad : Fg, Font = new Font(UiFont, 10f) };
+        noPin.CheckedChanged += (s, e) =>
+        {
+            if (noPin.Checked == _core.GetStatus().NoPin) return;
+            if (noPin.Checked && !NoPinWarning()) { noPin.Checked = false; return; }
+            _core.SetNoPin(noPin.Checked);
+            Show("settings", true);
+        };
+        _flow.Controls.Add(noPin);
+        P(T("켜면 6자리 PIN 을 넣지 않고 바로 연결됩니다. 인터넷(공인 IP)에서 오는 연결은 그래도 PIN 이 필요합니다. 연결된 기기는 '기기' 에 남으니 모르는 기기는 지우세요."), indent: 20);
+
         Sec(T("Windows 시작 시"));
         var auto = new CheckBox { Text = T("로그온하면 트레이에서 시작"), Checked = Startup.RunSet || (cur == "admin" && Startup.TaskExists), AutoSize = true, ForeColor = Fg };
         auto.CheckedChanged += (s, e) => { if (cur == "admin") { if (!auto.Checked) ElevatedTask(false); else ElevatedTask(true); } else Startup.SetRun(auto.Checked); };
@@ -438,15 +472,32 @@ public sealed class MainWindow : Form
         }));
     }
 
-    /// <summary>시스템을 바꾸는 실험 기능을 켤 때: 무엇을 바꾸는지 · 문제 · 되돌리는 법을 보여 주고 '이해했고 켭니다' 를 눌러야 켬</summary>
-    bool SystemWarning(string title, string body)
+    /// <summary>PC 를 켜면 로그인 화면부터 실행되는지 (부팅 작업 또는 서비스)</summary>
+    static bool BootReady()
     {
-        using var f = new Form { Text = "🧪 " + title, BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 9.5f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+        if (Shot.Mode != null) return true;
+        // 등록만 되어 있고 실제로 안 돌면(서비스 exe 가 지워짐 등) 고장으로 본다 → '로그인 화면부터 켜기 (UAC)' 로 다시 등록
+        if (ServiceSetup.Installed) return ServiceSetup.Running;
+        var c = Config.Load();
+        return c.RunMode == "boottask" && BootTask.AgentUp;
+    }
+
+    /// <summary>PIN 없이 연결을 켤 때: 위험을 크게 보여 주고 '위험을 알고 켭니다' 를 눌러야 켬</summary>
+    bool NoPinWarning() => NoPinWarning1() && MessageBox.Show(this, T("마지막 확인: 정말 PIN 없이 연결을 켤까요?\n\n이 PC 와 같은 망에 있는 모든 기기가 PIN 없이 이 PC 를 조작할 수 있게 됩니다. 믿을 수 있는 집 네트워크에서만 켜세요."),
+        "RemoteNow · " + T("보안 경고 (2/2)"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    bool NoPinWarning1() => SystemWarning(T("PIN 없이 바로 연결"),
+        T("⚠ 보안이 크게 약해집니다.\n\n· 같은 Wi-Fi · 같은 공유기 · Tailscale 에 있는 누구든, PIN 없이 이 PC 화면을 보고 마우스 · 키보드를 조작할 수 있습니다.\n· 실행 방식이 '관리자 + 서비스 / 작업 스케줄러' 면 로그인 화면 · UAC · 관리자 창까지 조작할 수 있습니다.\n· 카페 · 학교 · 회사 · 공용 Wi-Fi 에서는 절대 켜지 마세요.\n\n인터넷(공인 IP)에서 오는 연결은 그래도 PIN 이 필요합니다. 연결한 기기는 '기기' 목록에 남고, 언제든 이 스위치를 끄면 다시 PIN 이 필요합니다."),
+        T("위험을 알고 계속"), T("🔓 보안 경고 (1/2)"));
+
+    /// <summary>시스템을 바꾸는 실험 기능을 켤 때: 무엇을 바꾸는지 · 문제 · 되돌리는 법을 보여 주고 '이해했고 켭니다' 를 눌러야 켬</summary>
+    bool SystemWarning(string title, string body, string okText = null, string head = null)
+    {
+        using var f = new Form { Text = (head == null ? "🧪 " : "") + title, BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 9.5f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
             StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(18) };
         var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
-        flow.Controls.Add(new Label { Text = T("⚠ 이 기능은 Windows 설정을 바꿉니다"), AutoSize = true, ForeColor = Warn, Font = new Font(UiFont, 11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
+        flow.Controls.Add(new Label { Text = head ?? T("⚠ 이 기능은 Windows 설정을 바꿉니다"), AutoSize = true, ForeColor = head != null ? Bad : Warn, Font = new Font(UiFont, 11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
         flow.Controls.Add(new Label { Text = body, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(0, 0, 0, 14) });
-        var ok = Btn(T("이해했고 켭니다"), (s, e) => { }, true); ok.DialogResult = DialogResult.OK;
+        var ok = Btn(okText ?? T("이해했고 켭니다"), (s, e) => { }, true); ok.DialogResult = DialogResult.OK;
         var no = Btn(T("취소"), (s, e) => { }); no.DialogResult = DialogResult.Cancel;
         var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
         row.Controls.AddRange(new Control[] { ok, no });

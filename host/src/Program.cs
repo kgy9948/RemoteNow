@@ -174,12 +174,13 @@ public sealed class Core : ICore
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
         Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
-        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList()
+        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin
     };
     public void NewPin() => Auth.NewPin();
     public void Forget(string id) => Auth.Forget(id);
     public void Kick(string id) => Server.Kick(id);
     public void SetName(string name) { if (!string.IsNullOrWhiteSpace(name)) { Cfg.HostName = name.Trim(); Cfg.Save(); Changed?.Invoke(); } }
+    public void SetNoPin(bool on) { Cfg.NoPin = on; Cfg.Save(); Log.Write(on ? "PIN 없이 연결: 켬" : "PIN 없이 연결: 끔"); Changed?.Invoke(); }
     public void SetQuality(int maxW, int fps, int kbps) { Cfg.MaxWidth = maxW; Cfg.Fps = fps; Cfg.Kbps = kbps; Cfg.Save(); }
     public static readonly string[] LabKeys = { "lab.lockOnDisconnect", "lab.idleFrames", "lab.keepAwake", "lab.lightVisuals", "lab.wifiPerf" };
     public void SetLab(string key, bool on)

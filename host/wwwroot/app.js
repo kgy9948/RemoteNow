@@ -40,7 +40,8 @@ const EN = {
   '실험실':'Labs','실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.':'Experimental features may be unstable, change or disappear without notice. Turn them off if something goes wrong.',
   '자동 화질':'Auto quality','화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.':'Lowers the quality when the screen lags or the connection is slow, and raises it again once stable.',
   'PC 클립보드 자동으로 받기':'Receive the PC clipboard automatically','PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.':'Text you copy on the PC is copied to this device\'s clipboard too.',
-  'PC 클립보드를 받았습니다':'Got the PC clipboard','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.':'This PC does not support this. Update RemoteNow on the PC.'
+  'PC 클립보드를 받았습니다':'Got the PC clipboard',
+  '⚠ 이 PC 는 PIN 없이 연결하도록 설정되어 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 이 PC 를 조작할 수 있는 상태입니다. 이 기기를 PIN 없이 연결할까요?':'⚠ This PC is set to connect without a PIN. Anyone on the same Wi-Fi or Tailscale can control it right now. Connect this device without a PIN?','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.':'This PC does not support this. Update RemoteNow on the PC.'
 };
 const requestedLanguage = Q.get('lang');
 const LANG = requestedLanguage === 'ko' || requestedLanguage === 'en' ? requestedLanguage :
@@ -89,8 +90,13 @@ const show = id => { for (const p of document.querySelectorAll('.page')) p.hidde
 async function startPair(msg) {
   show('pair');
   $('pairErr').textContent = msg || '';
-  try { const h = await (await fetch('api/hello')).json(); $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version; } catch { }
+  let h = null;
+  try { h = await (await fetch('api/hello')).json(); $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version; } catch { }
   $('devName').value = localStorage.rn_name || guessName();
+  // PC 가 'PIN 없이 바로 연결' 을 켜 둠: 경고를 보여 주고 PIN 없이 페어링
+  if (h && h.nopin && !msg) {
+    if (await ask(T('⚠ 이 PC 는 PIN 없이 연결하도록 설정되어 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 이 PC 를 조작할 수 있는 상태입니다. 이 기기를 PIN 없이 연결할까요?'))) { pairNow(''); return; }
+  }
   $('pin').focus();
 }
 function guessName() {
@@ -103,8 +109,9 @@ function guessName() {
   return 'Browser';
 }
 $('pin').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; if (d.length === 6) $('pairBtn').click(); });
-$('pairBtn').onclick = async () => {
-  const pin = $('pin').value.replace(/\D/g, ''), name = $('devName').value.trim() || guessName();
+$('pairBtn').onclick = () => pairNow($('pin').value.replace(/\D/g, ''));
+async function pairNow(pin) {
+  const name = $('devName').value.trim() || guessName();
   localStorage.rn_name = name;
   $('pairBtn').disabled = true;
   try {
@@ -115,7 +122,7 @@ $('pairBtn').onclick = async () => {
     $('pin').value = '';
   } catch (e) { $('pairErr').textContent = T('연결하지 못했습니다: ') + e.message; }
   finally { $('pairBtn').disabled = false; }
-};
+}
 
 // ── 연결 ──
 const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';

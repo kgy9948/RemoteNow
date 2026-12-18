@@ -44,6 +44,8 @@ public sealed class Config
     public Dictionary<string, string> HostMacs { get; set; } = new();
     /// <summary>실험실 기능 켜기/끄기 (키: lab.&lt;이름&gt;, 기본 꺼짐). 바꿀 때는 통째로 새 사전으로 (다른 스레드가 읽는 중이어도 안전)</summary>
     public Dictionary<string, bool> Labs { get; set; } = new();
+    /// <summary>PIN 없이 바로 연결 (위험 · 기본 꺼짐). 켜도 같은 망(사설 IP · Tailscale)에서 온 연결만 PIN 을 건너뜀</summary>
+    public bool NoPin { get; set; }
     public bool Lab(string key) { var l = Labs; return l != null && l.TryGetValue(key, out var v) && v; }
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>
@@ -120,8 +122,32 @@ public sealed class Auth
 
     static string Hash(string t) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(t)));
 
-    public (string token, string error) Pair(string pin, string name)
+    /// <summary>같은 망: 루프백 · 사설 IPv4 · 링크 로컬 · Tailscale(100.64/10) · IPv6 ULA · 링크 로컬. PIN 없이 연결은 여기서 온 것만</summary>
+    public static bool IsLocal(IPAddress ip)
     {
+        if (ip == null) return false;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (IPAddress.IsLoopback(ip)) return true;
+        var b = ip.GetAddressBytes();
+        if (b.Length == 4) return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+        return (b[0] & 0xFE) == 0xFC || (b[0] == 0xFE && (b[1] & 0xC0) == 0x80);
+    }
+
+    /// <summary>PIN 없이 연결할 수 있는 요청인지 (설정이 켜져 있고 같은 망)</summary>
+    public bool NoPinFor(IPAddress remote) => _cfg.NoPin && IsLocal(remote);
+
+    public (string token, string error) Pair(string pin, string name, IPAddress remote = null)
+    {
+        if (NoPinFor(remote))
+        {
+            var t0 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var d0 = new PairedDevice { Id = Guid.NewGuid().ToString("N")[..10], Name = Clean(name), TokenHash = Hash(t0), Paired = DateTime.Now, LastSeen = DateTime.Now };
+            lock (_cfg.Devices) _cfg.Devices.Add(d0);
+            _cfg.Save();
+            Log.Write($"PIN 없이 페어링: {d0.Name} ({remote})");
+            Changed?.Invoke();
+            return (t0, null);
+        }
         if (DateTime.Now < _lockedUntil) return (null, "locked");
         if (DateTime.Now > PinExpires) { NewPin(); return (null, "expired"); }
         if (!CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pin ?? ""), System.Text.Encoding.UTF8.GetBytes(Pin)))

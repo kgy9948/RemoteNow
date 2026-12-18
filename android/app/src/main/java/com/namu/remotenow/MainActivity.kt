@@ -114,6 +114,7 @@ class MainActivity : Activity() {
     private fun options(h: Host) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (h.mac.isNotBlank()) items.add(getString(R.string.wake) to { wake(h) })
+        items.add(getString(R.string.wait_on) to { waitOn(h) })
         items.add(getString(R.string.remove) to { remove(h) })
         AlertDialog.Builder(this).setTitle(h.name.ifBlank { h.addr })
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
@@ -122,7 +123,31 @@ class MainActivity : Activity() {
 
     private fun wake(h: Host) = thread {
         val n = try { Hosts.wake(h.mac, h.addr) } catch (_: Exception) { 0 }
-        runOnUiThread { Toast.makeText(this, if (n > 0) getString(R.string.wake_sent, h.name.ifBlank { h.addr }) else getString(R.string.wake_fail), Toast.LENGTH_LONG).show() }
+        runOnUiThread {
+            if (n > 0) waitOn(h) else Toast.makeText(this, getString(R.string.wake_fail), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** PC 가 켜지기를 기다렸다가(부팅 → 로그인 화면에서 RemoteNow 가 뜨면) 바로 연결. 3초마다 최대 6분 */
+    private fun waitOn(h: Host) {
+        var stop = false
+        val name = h.name.ifBlank { h.addr }
+        val msg = text(getString(R.string.wait_msg, name), 14f).apply { setPadding(dp(22), dp(14), dp(22), dp(4)) }
+        val dlg = AlertDialog.Builder(this).setTitle(R.string.wait_title).setView(msg)
+            .setNegativeButton(R.string.cancel) { _, _ -> stop = true }.setOnCancelListener { stop = true }.show()
+        val hp = Hosts.normalize(h.addr)
+        val host = hp.substringBeforeLast(':').trim('[', ']'); val port = hp.substringAfterLast(':').toIntOrNull() ?: 48300
+        thread {
+            val t0 = System.currentTimeMillis()
+            while (!stop && System.currentTimeMillis() - t0 < 6 * 60_000) {
+                val up = try { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 1500); true } } catch (_: Exception) { false }
+                if (up) { runOnUiThread { if (!stop) { stop = true; dlg.dismiss(); Toast.makeText(this, getString(R.string.wait_up, name), Toast.LENGTH_SHORT).show(); open(h) } }; return@thread }
+                val s = (System.currentTimeMillis() - t0) / 1000
+                runOnUiThread { msg.text = getString(R.string.wait_msg, name) + "\n" + getString(R.string.wait_elapsed, s) }
+                Thread.sleep(3000)
+            }
+            runOnUiThread { if (!stop) { dlg.dismiss(); Toast.makeText(this, getString(R.string.wait_timeout, name), Toast.LENGTH_LONG).show() } }
+        }
     }
 
     /** 🧪 실험실: 기본 꺼짐, 맨 위에 경고. ⚙ = Android 설정을 잠시 바꾸는 기능 (켤 때 경고 창) */

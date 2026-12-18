@@ -126,3 +126,22 @@ WebView2 런타임이 필요합니다 (Windows 11 에는 기본으로 있음): 	
 ⚠ 이 기능은 Windows 설정을 바꿉니다	⚠ This feature changes Windows settings
 이해했고 켭니다	I understand, turn it on
 취소	Cancel
+PC 를 켜면 로그인 화면부터 자동으로 실행됩니다 — 원격으로 로그인할 수 있습니다	Starts at the sign-in screen when the PC turns on — you can sign in remotely
+PC 를 다시 켜면 로그인하기 전까지 원격으로 연결할 수 없습니다	After a restart you can't connect remotely until someone signs in
+로그인 화면부터 켜기 (UAC)	Start from the sign-in screen (UAC)
+⚠ PIN 없이 바로 연결이 켜져 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 PIN 없이 이 PC 를 조작할 수 있습니다. (설정 › 보안 에서 끄기)	⚠ Connect without a PIN is on. Anyone on the same Wi-Fi or Tailscale can control this PC without a PIN. (Turn it off in Settings › Security)
+PC 를 켤 때	When the PC turns on
+PC 가 켜지면 로그인 화면부터 자동 실행 (원격 로그인 가능 · UAC 한 번)	Start at the sign-in screen when the PC turns on (remote sign-in · one UAC prompt)
+끄면 PC 를 다시 켰을 때 로그인하기 전까지 원격으로 연결할 수 없습니다. 끌까요? (UAC 확인)	If you turn this off, you can't connect remotely after a restart until someone signs in. Turn it off? (UAC)
+Windows 가 켜지면 작업 스케줄러(SYSTEM)가 RemoteNow 를 먼저 실행하고, 로그인 화면이 뜨면 거기에 바로 붙습니다. 폰 · 다른 PC 에서 PC 가 켜진 것을 찾아 연결해 로그인할 수 있습니다. 위 '실행 방식' 의 '관리자 + 작업 스케줄러' 와 같습니다.	When Windows starts, Task Scheduler (SYSTEM) runs RemoteNow first and it attaches to the sign-in screen as soon as it appears. Your phone or another PC can find the PC and sign in remotely. Same as 'Admin + Task Scheduler' under Run mode above.
+보안	Security
+PIN 없이 바로 연결 (같은 Wi-Fi · Tailscale 에서만)	Connect without a PIN (same Wi-Fi or Tailscale only)
+켜면 6자리 PIN 을 넣지 않고 바로 연결됩니다. 인터넷(공인 IP)에서 오는 연결은 그래도 PIN 이 필요합니다. 연결된 기기는 '기기' 에 남으니 모르는 기기는 지우세요.	Devices connect without entering the 6-digit PIN. Connections from the internet (public IPs) still need a PIN. Connected devices are listed under 'Devices' — remove any you don't know.
+마지막 확인: 정말 PIN 없이 연결을 켤까요?\n\n이 PC 와 같은 망에 있는 모든 기기가 PIN 없이 이 PC 를 조작할 수 있게 됩니다. 믿을 수 있는 집 네트워크에서만 켜세요.	Last check: really turn on connecting without a PIN?\n\nEvery device on the same network as this PC will be able to control it without a PIN. Only do this on a home network you trust.
+보안 경고 (2/2)	Security warning (2/2)
+PIN 없이 바로 연결	Connect without a PIN
+⚠ 보안이 크게 약해집니다.\n\n· 같은 Wi-Fi · 같은 공유기 · Tailscale 에 있는 누구든, PIN 없이 이 PC 화면을 보고 마우스 · 키보드를 조작할 수 있습니다.\n· 실행 방식이 '관리자 + 서비스 / 작업 스케줄러' 면 로그인 화면 · UAC · 관리자 창까지 조작할 수 있습니다.\n· 카페 · 학교 · 회사 · 공용 Wi-Fi 에서는 절대 켜지 마세요.\n\n인터넷(공인 IP)에서 오는 연결은 그래도 PIN 이 필요합니다. 연결한 기기는 '기기' 목록에 남고, 언제든 이 스위치를 끄면 다시 PIN 이 필요합니다.	⚠ This greatly weakens security.\n\n· Anyone on the same Wi-Fi, router or Tailscale can see this PC's screen and use its mouse and keyboard without a PIN.\n· In 'Admin + service / Task Scheduler' mode that includes the sign-in screen, UAC and admin windows.\n· Never turn this on at a café, school, office or on public Wi-Fi.\n\nConnections from the internet (public IPs) still need a PIN. Connected devices stay in the 'Devices' list, and turning this switch off brings the PIN back.
+위험을 알고 계속	I understand the risk, continue
+🔓 보안 경고 (1/2)	🔓 Security warning (1/2)
+부팅 실행이 등록되어 있지만 지금 돌고 있지 않습니다 (업데이트 · 삭제로 파일이 바뀌었을 수 있음). 다시 등록하세요.	Start-at-boot is registered but not running right now (an update or removal may have changed its files). Register it again.
+부팅 실행 복구 (UAC)	Repair start at boot (UAC)
