@@ -8,7 +8,7 @@
     <string name="finding">Searching…</string>
     <string name="found_none">No PC found. On another network or Tailscale, add the address yourself.</string>
     <string name="add">Add address</string>
-    <string name="add_hint">192.168.0.10 · 100.x.y.z · pc-name</string>
+    <string name="add_hint">192.168.0.10 · 100.x.y.z · pc-name · P2P code</string>
     <string name="name_hint">Name (optional)</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
@@ -68,4 +68,10 @@
     <string name="wait_elapsed">%1$d s so far · up to 6 min</string>
     <string name="wait_up">%1$s is on. Connecting.</string>
     <string name="wait_timeout">%1$s did not come on within 6 minutes. Check that \'Start at the sign-in screen when the PC turns on\' is on in RemoteNow on the PC.</string>
+    <string name="p2p_via">The PC isn\'t on this Wi-Fi, connecting over P2P</string>
+    <string name="p2p_only">P2P (from anywhere)</string>
+    <string name="setup_title">RemoteNow setup</string>
+    <string name="setup_body">• PCs on the same Wi-Fi show up under \'Find\' by themselves. Enter the PIN shown on the PC the first time.\n\n• To use it away from home (LTE, other Wi-Fi), turn on RemoteNow › Settings › P2P direct connection on the PC. After one connection on the same Wi-Fi the code is saved and P2P is used automatically when away. You can also add a PC by entering its code.\n\n• Long-press a PC to wake it or connect when it turns on (even at the sign-in screen).\n\n• If the PC allows connecting without a PIN, you get a warning before connecting.</string>
+    <string name="setup_update">Check for a new version once a day</string>
+    <string name="setup_add">Add a PC</string>
 </resources>

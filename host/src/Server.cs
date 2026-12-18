@@ -173,7 +173,7 @@ public sealed class Server
         SessionsChanged?.Invoke();
         try
         {
-            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "auth", ok = true, name = _cfg.HostName, mode = Program.Mode, admin = Native.IsAdmin, system = Native.IsSystem, version = Program.Version, mac = kind == "input" ? NetAddrs.Macs() : null }), WebSocketMessageType.Text, true, linked.Token);
+            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "auth", ok = true, name = _cfg.HostName, mode = Program.Mode, admin = Native.IsAdmin, system = Native.IsSystem, version = Program.Version, mac = kind == "input" ? NetAddrs.Macs() : null, p2p = kind == "input" && _cfg.P2p ? _cfg.P2pCode : null }), WebSocketMessageType.Text, true, linked.Token);
             if (kind != "input")   // 화면 · 소리는 보내기만 함 → 끊김(닫기 프레임)을 알아채려면 따로 읽어야 한다
                 _ = Task.Run(async () =>
                 {

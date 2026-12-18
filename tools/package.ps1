@@ -10,6 +10,9 @@ $out = Join-Path $root 'release'; $stage = Join-Path $out 'stage'
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage | Out-Null
 "RemoteNow $ver"
+# 0) 웹 화면을 사이트(docs/app)에도: P2P 는 https://kgy9948.github.io/RemoteNow/app/#p2p=코드 에서 이 화면을 연다
+New-Item -ItemType Directory -Force "$root\docs\app" | Out-Null
+Copy-Item "$host_\wwwroot\index.html", "$host_\wwwroot\app.js", "$host_\wwwroot\app.css", "$host_\wwwroot\icon.svg", "$host_\wwwroot\app.webmanifest" "$root\docs\app\" -Force
 
 # 1) 한 파일 exe
 dotnet publish "$host_\RemoteNow.csproj" -c Release -nologo -v q -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $stage

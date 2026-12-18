@@ -41,6 +41,8 @@ const EN = {
   '자동 화질':'Auto quality','화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.':'Lowers the quality when the screen lags or the connection is slow, and raises it again once stable.',
   'PC 클립보드 자동으로 받기':'Receive the PC clipboard automatically','PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.':'Text you copy on the PC is copied to this device\'s clipboard too.',
   'PC 클립보드를 받았습니다':'Got the PC clipboard',
+  'P2P 연결 중…':'Connecting P2P…','포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.':'Connect to a PC across the internet without port forwarding.','P2P 연결 코드 (또는 링크)':'P2P connection code (or link)','코드는 PC 의 RemoteNow › 설정 › P2P 직접 연결 에 있습니다.':'The code is in RemoteNow on the PC › Settings › P2P direct connection.','코드가 올바르지 않습니다.':'That code is not valid.',
+  'P2P 직접 연결을 켜 두면 밖에서도 연결됩니다':'Turn on P2P direct connection to connect from outside too','PC 가 답하지 않습니다 (PC 가 꺼져 있거나 P2P 가 꺼져 있음)':'The PC did not answer (it is off or P2P is off)','P2P 로 연결하지 못했습니다 (두 쪽 모두 엄격한 NAT 일 수 있음)':'Could not connect P2P (both sides may be behind strict NAT)','P2P 연결 시간 초과':'P2P connection timed out',
   '⚠ 이 PC 는 PIN 없이 연결하도록 설정되어 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 이 PC 를 조작할 수 있는 상태입니다. 이 기기를 PIN 없이 연결할까요?':'⚠ This PC is set to connect without a PIN. Anyone on the same Wi-Fi or Tailscale can control it right now. Connect this device without a PIN?','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.':'This PC does not support this. Update RemoteNow on the PC.'
 };
 const requestedLanguage = Q.get('lang');
@@ -57,9 +59,109 @@ if (CLIENT === 'android') $('fullBtn').hidden = true;   // 앱이 이미 전체 
 const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touchmouse' : 'touchmouse', tpClick: 'fingers', tpSpeed: 1.8, scrollDir: 'natural', longRight: true, airOn: false, airSpeed: 1, airInvert: false, zoomOn: true, q: '', mon: -1, kbOpacity: 0.85, kbScale: 1, swDecode: false, barX: null, barY: null, viewOnly: false, 'lab.autoQuality': false, 'lab.clipSync': false },
   JSON.parse(localStorage.rn_set || '{}'));
 const save = () => localStorage.rn_set = JSON.stringify(S);
-let token = localStorage.rn_token || '';
+
+// ── P2P 직접 연결 (포트포워딩 · 서버 없이). 주소 #p2p=<연결 코드> 로 열면 WebRTC 데이터 채널로 PC 에 붙는다 ──
+// 신호는 공개 MQTT 중계(broker.emqx.io · broker.hivemq.com, WebSocket)로 주고받되 AES-GCM(연결 코드의 키)으로 암호화. 데이터 채널 메시지는 16KB 조각 (첫 바이트 1=바이너리 · 2=뒤에 더 있음)
+const P2P = (location.hash.match(/p2p=([\w\-]+\.[\w\-]+)/) || [])[1] || '';
+const TK = P2P ? 'rn_token_' + P2P.split('.')[0] : 'rn_token';
+let p2pPc = null, p2pInfo = null, p2pN = 0;
+const ub64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function p2pKeys() {
+  const [room, k] = P2P.split('.');
+  const topic = 'namu/rn/' + b64u(await crypto.subtle.digest('SHA-256', ub64(room))).slice(0, 22);
+  const key = await crypto.subtle.importKey('raw', ub64(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { topic, key };
+}
+async function seal(key, text) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64u(out); }
+async function unseal(key, s) { const b = ub64(s); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))); }
+async function p2pConnect() {
+  if (p2pPc && p2pPc.connectionState === 'connected') return;
+  const { topic, key } = await p2pKeys();
+  const id = b64u(crypto.getRandomValues(new Uint8Array(9)));
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] });
+  pc.createDataChannel('ctl');   // SCTP 를 협상해 두려고 (쓰지 않음)
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise(res => { if (pc.iceGatheringState === 'complete') return res(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res(); setTimeout(res, 3000); });
+  // 답 주제를 먼저 구독하고 나서 offer 를 보낸다
+  let answer = null;
+  const mq = await mqttOpen();
+  try {
+    const got = new Promise(res => { mq.onmsg = async (tp, msg) => { if (tp !== topic + '/' + id) return; try { const a = JSON.parse(await unseal(key, msg)); if (a.t === 'answer') res(a); } catch { } }; });
+    mq.sub(topic + '/' + id);
+    await new Promise(r => setTimeout(r, 300));
+    mq.pub(topic, await seal(key, JSON.stringify({ t: 'offer', id, sdp: pc.localDescription.sdp, at: Math.floor(Date.now() / 1000) })));
+    answer = await Promise.race([got, new Promise(r => setTimeout(() => r(null), 20000))]);
+  } finally { mq.close(); }
+  if (!answer) { pc.close(); throw new Error(T('PC 가 답하지 않습니다 (PC 가 꺼져 있거나 P2P 가 꺼져 있음)')); }
+  await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+  await new Promise((res, rej) => { const ok = () => pc.connectionState === 'connected' ? res() : pc.connectionState === 'failed' ? rej(new Error(T('P2P 로 연결하지 못했습니다 (두 쪽 모두 엄격한 NAT 일 수 있음)'))) : 0; pc.onconnectionstatechange = ok; ok(); setTimeout(() => rej(new Error(T('P2P 연결 시간 초과'))), 20000); });
+  p2pPc = pc; p2pInfo = answer;
+  pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') { p2pPc = null; } });
+}
+/** 아주 작은 MQTT 3.1.1 (WebSocket, QoS 0): 연결 · 구독 · 보내기 */
+const MQTT_BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+async function mqttOpen() {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const pkt = (h, body) => { const len = []; let n = body.length; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; len.push(d); } while (n > 0); return new Uint8Array([h, ...len, ...body]); };
+  let last;
+  for (const url of MQTT_BROKERS) {
+    try {
+      const ws = new WebSocket(url, 'mqtt'); ws.binaryType = 'arraybuffer';
+      await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('mqtt ' + url)); setTimeout(() => rej(new Error('mqtt timeout')), 8000); });
+      const m = { onmsg: null, pid: 1, ws };
+      let buf = new Uint8Array(0), connack;
+      const acked = new Promise(r => connack = r);
+      ws.onmessage = e => {
+        const add = new Uint8Array(e.data); const nb = new Uint8Array(buf.length + add.length); nb.set(buf); nb.set(add, buf.length); buf = nb;
+        while (buf.length >= 2) {
+          let mul = 1, len = 0, i = 1, d; do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127) * mul; mul *= 128; } while (d & 128);
+          if (buf.length < i + len) return;
+          const type = buf[0] & 0xF0, body = buf.slice(i, i + len); buf = buf.slice(i + len);
+          if (type === 0x20) connack(body[1] === 0);
+          if (type === 0x30 && m.onmsg) { const tl = (body[0] << 8) | body[1]; m.onmsg(dec.decode(body.slice(2, 2 + tl)), dec.decode(body.slice(2 + tl))); }
+        }
+      };
+      ws.send(pkt(0x10, [0, 4, 77, 81, 84, 84, 4, 2, 0, 60, ...str('rnw-' + b64u(crypto.getRandomValues(new Uint8Array(9))))]));
+      if (!await Promise.race([acked, new Promise(r => setTimeout(() => r(false), 8000))])) { ws.close(); throw new Error('mqtt connack'); }
+      m.sub = topic => ws.send(pkt(0x82, [m.pid >> 8, m.pid++ & 255, ...str(topic), 0]));
+      m.pub = (topic, payload) => ws.send(pkt(0x30, [...str(topic), ...enc.encode(payload)]));
+      m.close = () => { try { ws.send(new Uint8Array([0xE0, 0])); ws.close(); } catch { } };
+      return m;
+    } catch (e) { last = e; }
+  }
+  throw last || new Error('mqtt');
+}
+/** 데이터 채널 하나를 WebSocket 처럼 */
+class DcSocket {
+  constructor(label) {
+    this.readyState = 0; this.binaryType = 'arraybuffer'; this.parts = [];
+    const dc = this.dc = p2pPc.createDataChannel(label + (++p2pN), { ordered: true }); dc.binaryType = 'arraybuffer';
+    dc.onopen = () => { this.readyState = 1; this.onopen && this.onopen(); };
+    dc.onclose = () => { this.readyState = 3; this.onclose && this.onclose({}); };
+    dc.onerror = e => { this.onerror && this.onerror(e); };
+    dc.onmessage = e => {
+      const u = new Uint8Array(e.data); this.parts.push(u.subarray(1)); if (u[0] & 2) return;
+      let n = 0; for (const p of this.parts) n += p.length; const all = new Uint8Array(n); let o = 0; for (const p of this.parts) { all.set(p, o); o += p.length; } this.parts = [];
+      this.onmessage && this.onmessage({ data: (u[0] & 1) ? all.buffer : new TextDecoder().decode(all) });
+    };
+  }
+  get bufferedAmount() { return this.dc.bufferedAmount; }
+  send(d) {
+    const bin = typeof d !== 'string' ? 1 : 0;
+    const b = bin ? new Uint8Array(d instanceof ArrayBuffer ? d : d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)) : new TextEncoder().encode(d);
+    for (let off = 0; off < b.length || off === 0; off += 16000) {
+      const n = Math.min(16000, b.length - off); const m = new Uint8Array(n + 1); m[0] = bin | (off + n < b.length ? 2 : 0); m.set(b.subarray(off, off + n), 1); this.dc.send(m);
+      if (!b.length) break;
+    }
+  }
+  close() { try { this.dc.close(); } catch { } }
+}
+let token = localStorage[TK] || '';
 // 앱(Android · Windows 클라이언트)은 PC 인증서 지문별로 토큰을 보관한다. 브라우저 저장소는 주소(IP)마다 따로라서,
 // 같은 PC 에 다른 IP(내부망 ↔ VPN)로 붙으면 토큰이 없어 보이기 때문
+const nativeP2p = c => { try { if (window.RNAndroid && RNAndroid.setP2p) RNAndroid.setP2p(c); } catch { } };
 const nativeSet = t => { try { if (window.RNAndroid && RNAndroid.setToken) RNAndroid.setToken(t || ''); else if (CLIENT === 'win' && window.chrome && chrome.webview) chrome.webview.postMessage('token:' + (t || '')); } catch { } };
 const nativeGet = () => new Promise(res => {
   try {
@@ -91,7 +193,8 @@ async function startPair(msg) {
   show('pair');
   $('pairErr').textContent = msg || '';
   let h = null;
-  try { h = await (await fetch('api/hello')).json(); $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version; } catch { }
+  if (P2P) { try { $('pairHost').textContent = T('P2P 연결 중…'); await p2pConnect(); h = p2pInfo; $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version + ' · P2P'; } catch (e) { $('pairErr').textContent = e.message; } }
+  else try { h = await (await fetch('api/hello')).json(); $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version; } catch { }
   $('devName').value = localStorage.rn_name || guessName();
   // PC 가 'PIN 없이 바로 연결' 을 켜 둠: 경고를 보여 주고 PIN 없이 페어링
   if (h && h.nopin && !msg) {
@@ -110,14 +213,22 @@ function guessName() {
 }
 $('pin').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; if (d.length === 6) $('pairBtn').click(); });
 $('pairBtn').onclick = () => pairNow($('pin').value.replace(/\D/g, ''));
+/** P2P: "pair" 채널로 PIN 페어링 (인터넷 너머이므로 PIN 이 꼭 필요) */
+function p2pPair(pin, name) {
+  return new Promise((res, rej) => {
+    const s = new DcSocket('pair');
+    s.onopen = () => s.send(JSON.stringify({ pin, name }));
+    s.onmessage = e => { try { res(JSON.parse(e.data)); } catch (x) { rej(x); } s.close(); };
+    setTimeout(() => rej(new Error(T('P2P 연결 시간 초과'))), 15000);
+  });
+}
 async function pairNow(pin) {
   const name = $('devName').value.trim() || guessName();
   localStorage.rn_name = name;
   $('pairBtn').disabled = true;
   try {
-    const r = await fetch('api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, name }) });
-    const j = await r.json();
-    if (j.token) { token = localStorage.rn_token = j.token; nativeSet(j.token); start(); return; }
+    const j = P2P ? await p2pPair(pin, name) : await (await fetch('api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, name }) })).json();
+    if (j.token) { token = localStorage[TK] = j.token; nativeSet(j.token); start(); return; }
     $('pairErr').textContent = j.error === 'expired' ? T('PIN 이 만료되어 새로 만들었습니다. PC 화면의 새 PIN 을 넣으세요.') : j.error === 'locked' ? T('너무 많이 틀려서 1분 동안 잠겼습니다.') : T('PIN 이 틀렸습니다.');
     $('pin').value = '';
   } catch (e) { $('pairErr').textContent = T('연결하지 못했습니다: ') + e.message; }
@@ -129,14 +240,14 @@ const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + loca
 let ctl = null, vid = null, aud = null, info = null, desk = { name: 'Default', secure: false, reachable: true }, hostMode = 'normal', hostVersion = '', closing = false;
 
 function open(kind, extra, onMsg, onClose) {
-  const ws = new WebSocket(wsUrl());
+  const ws = P2P ? new DcSocket('ws') : new WebSocket(wsUrl());
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => ws.send(JSON.stringify(Object.assign({ token, kind }, extra || {})));
   ws.onmessage = e => {
     if (typeof e.data === 'string') {
       const m = JSON.parse(e.data);
       if (m.t === 'auth' && !m.ok) { ws.authFailed = true; return; }
-      if (m.t === 'auth') { hostMode = m.mode; hostVersion = m.version || ''; if (kind === 'input') { nativeMac(m.mac); if (S['lab.clipSync']) ws.send(JSON.stringify({ t: 'clip.watch', on: true })); } return; }
+      if (m.t === 'auth') { hostMode = m.mode; hostVersion = m.version || ''; if (kind === 'input') { nativeMac(m.mac); if (m.p2p) nativeP2p(m.p2p); if (S['lab.clipSync']) ws.send(JSON.stringify({ t: 'clip.watch', on: true })); } return; }
       onMsg(m, null);
     } else onMsg(null, e.data);
   };
@@ -164,7 +275,7 @@ function connectControl() {
     else if (m.t === 'files') showFiles(m);
   }, ws => {
     if (closing) return;
-    if (ws.authFailed) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
+    if (ws.authFailed) { localStorage.removeItem(TK); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
     overlay(T('다시 연결 중…'));
     setTimeout(() => !closing && connectControl(), 1200);
   });
@@ -765,7 +876,7 @@ bindOpt('tpClick', 'tpClick'); bindOpt('tpSpeed', 'tpSpeed', Number); bindOpt('s
 bindOpt('kbOpacity', 'kbOpacity', Number); bindOpt('kbScale', 'kbScale', Number); bindOpt('swDecode', 'swDecode');
 $('setBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; $('about').textContent = 'RemoteNow · ' + location.host + ' · ' + ({ system: T('서비스 (SYSTEM)'), admin: T('관리자 권한') }[hostMode] || T('일반 권한: 관리자 권한 창은 조작되지 않습니다')); };
 $('setClose').onclick = () => $('settings').hidden = true;
-$('forgetBtn').onclick = async () => { if (await ask(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(''); } };
+$('forgetBtn').onclick = async () => { if (await ask(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem(TK); token = ''; nativeSet(''); teardown(); startPair(''); } };
 
 // 소리
 let actx = null, anode = null;
@@ -905,7 +1016,22 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && vi
 
 // 시작: 이 주소에 토큰이 없으면 앱이 같은 PC(지문)로 받아 둔 토큰을 씀
 (async () => {
-  if (!token) { const t = await nativeGet(); if (t) token = localStorage.rn_token = t; }
+  // PC 가 아니라 웹사이트에서 열었고 코드가 없으면: 코드 넣기
+  if (!P2P && /github\.io$|^localhost$/.test(location.hostname) && !location.pathname.includes('/host/')) {
+    show('code');
+    $('p2pGo').onclick = () => {
+      const m = $('p2pCode').value.trim().match(/([\w\-]{20,24}\.[\w\-]{40,46})$/);
+      if (!m) { $('p2pErr').textContent = T('코드가 올바르지 않습니다.'); return; }
+      location.hash = 'p2p=' + m[1]; location.reload();
+    };
+    return;
+  }
+  if (P2P) {   // 인터넷 너머: 먼저 P2P 로 붙고 나서
+    if (!token) return startPair('');
+    try { $('overlay') && overlay(T('P2P 연결 중…')); await p2pConnect(); } catch (e) { return startPair(e.message); }
+    return start();
+  }
+  if (!token) { const t = await nativeGet(); if (t) token = localStorage[TK] = t; }
   else nativeSet(token);   // 예전 버전에서 페어링한 토큰도 앱에 옮겨 둠
   if (token) start(); else startPair('');
 })();

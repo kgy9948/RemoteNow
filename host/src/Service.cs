@@ -20,6 +20,7 @@ public sealed class Status
     /// <summary>PIN 없이 바로 연결이 켜져 있음</summary>
     public bool NoPin { get; set; }
     public bool Upnp { get; set; } public string UpnpState { get; set; }
+    public bool P2p { get; set; } public string P2pCode { get; set; } public string P2pState { get; set; }
     public List<Addr> Addresses { get; set; } = new(); public List<Dev> Devices { get; set; } = new(); public List<Sess> Sessions { get; set; } = new();
     public sealed class Addr { public string Ip { get; set; } public string Kind { get; set; } public string Name { get; set; } }
     public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } }
@@ -35,6 +36,7 @@ public interface ICore
     void RevertLabs();
     void SetNoPin(bool on);
     void SetUpnp(bool on);
+    void SetP2p(bool on, bool newCode = false);
     event Action Changed;
 }
 
@@ -89,6 +91,7 @@ public static class PipeHost
                         case "labrevert": core.RevertLabs(); break;
                         case "nopin": core.SetNoPin((bool?)n["on"] ?? false); break;
                         case "upnp": core.SetUpnp((bool?)n["on"] ?? false); break;
+                        case "p2p": core.SetP2p((bool?)n["on"] ?? false, (bool?)n["renew"] ?? false); break;
                     }
                     w.WriteLine(JsonSerializer.Serialize(core.GetStatus()));
                 }
@@ -148,6 +151,7 @@ public sealed class PipeCore : ICore
     public void RevertLabs() => Ask(new { op = "labrevert" });
     public void SetNoPin(bool on) => Ask(new { op = "nopin", on });
     public void SetUpnp(bool on) => Ask(new { op = "upnp", on });
+    public void SetP2p(bool on, bool newCode = false) => Ask(new { op = "p2p", on, renew = newCode });
 }
 
 /// <summary>SYSTEM 에이전트 (서비스가 사용자 세션에 띄움)</summary>

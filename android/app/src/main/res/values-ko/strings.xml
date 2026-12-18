@@ -7,7 +7,7 @@
     <string name="finding">찾는 중…</string>
     <string name="found_none">찾지 못했습니다. 다른 네트워크 · Tailscale 은 주소를 직접 추가하세요.</string>
     <string name="add">주소 추가</string>
-    <string name="add_hint">192.168.0.10 · 100.x.y.z · pc-name</string>
+    <string name="add_hint">192.168.0.10 · 100.x.y.z · pc-name · P2P 코드</string>
     <string name="name_hint">이름 (비워도 됨)</string>
     <string name="ok">확인</string>
     <string name="cancel">취소</string>
@@ -67,4 +67,10 @@
     <string name="wait_elapsed">%1$d초 지남 · 최대 6분</string>
     <string name="wait_up">%1$s 이(가) 켜졌습니다. 연결합니다.</string>
     <string name="wait_timeout">%1$s 이(가) 6분 안에 켜지지 않았습니다. PC 의 RemoteNow 설정에서 \'PC 가 켜지면 로그인 화면부터 자동 실행\' 이 켜져 있는지 확인하세요.</string>
+    <string name="p2p_via">같은 Wi-Fi 에 PC 가 없어 P2P 로 연결합니다</string>
+    <string name="p2p_only">P2P (인터넷 어디서나)</string>
+    <string name="setup_title">RemoteNow 처음 설정</string>
+    <string name="setup_body">• 같은 Wi-Fi 의 PC 는 아래 \'찾기\' 에 저절로 나타납니다. 처음 연결할 때 PC 화면의 PIN 을 넣으세요.\n\n• 밖에서(LTE · 다른 Wi-Fi) 쓰려면 PC 의 RemoteNow › 설정 › P2P 직접 연결 을 켜세요. 같은 Wi-Fi 에서 한 번 연결하면 코드를 저장해 두고, 밖에서는 자동으로 P2P 로 붙습니다. 코드를 직접 넣어 PC 를 추가할 수도 있습니다.\n\n• PC 를 길게 누르면 깨우기 · 켜지면 바로 연결 (로그인 화면에서도).\n\n• PC 가 \'PIN 없이 바로 연결\' 을 켜 두면 연결 전에 경고가 뜹니다.</string>
+    <string name="setup_update">하루 한 번 새 버전 확인</string>
+    <string name="setup_add">PC 추가</string>
 </resources>

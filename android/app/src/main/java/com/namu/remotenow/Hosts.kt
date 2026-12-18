@@ -12,26 +12,26 @@ import java.security.MessageDigest
 import java.security.cert.X509Certificate
 
 /** 저장된 PC (주소 · 이름 · 인증서 지문 · 깨우기용 MAC "AA:BB:..,..") */
-data class Host(val addr: String, val name: String, val fp: String, val mac: String = "")
+data class Host(val addr: String, val name: String, val fp: String, val mac: String = "", val p2p: String = "")
 
 object Hosts {
     private fun prefs(c: Context) = c.getSharedPreferences("hosts", Context.MODE_PRIVATE)
 
     fun load(c: Context): MutableList<Host> {
         val a = JSONArray(prefs(c).getString("list", "[]"))
-        return MutableList(a.length()) { i -> a.getJSONObject(i).let { Host(it.getString("addr"), it.optString("name"), it.optString("fp"), it.optString("mac")) } }
+        return MutableList(a.length()) { i -> a.getJSONObject(i).let { Host(it.getString("addr"), it.optString("name"), it.optString("fp"), it.optString("mac"), it.optString("p2p")) } }
     }
 
     fun save(c: Context, list: List<Host>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("addr", it.addr).put("name", it.name).put("fp", it.fp).put("mac", it.mac)) }
+        list.forEach { a.put(JSONObject().put("addr", it.addr).put("name", it.name).put("fp", it.fp).put("mac", it.mac).put("p2p", it.p2p)) }
         prefs(c).edit().putString("list", a.toString()).apply()
     }
 
     fun upsert(c: Context, h: Host) {
         val l = load(c)
         val i = l.indexOfFirst { it.addr == h.addr }
-        if (i >= 0) l[i] = h.copy(name = h.name.ifBlank { l[i].name }, fp = h.fp.ifBlank { l[i].fp }, mac = h.mac.ifBlank { l[i].mac }) else l.add(0, h)
+        if (i >= 0) l[i] = h.copy(name = h.name.ifBlank { l[i].name }, fp = h.fp.ifBlank { l[i].fp }, mac = h.mac.ifBlank { l[i].mac }, p2p = h.p2p.ifBlank { l[i].p2p }) else l.add(0, h)
         save(c, l)
     }
 
@@ -44,6 +44,16 @@ object Hosts {
     }
     /** 같은 지문으로 저장된 다른 주소의 PC (같은 PC 를 다른 IP 로) */
     fun sameHost(c: Context, fp: String): Host? = load(c).firstOrNull { it.fp.isNotBlank() && it.fp.equals(fp, ignoreCase = true) }
+
+    /** P2P 연결 코드 (PC 설정 › P2P 직접 연결): 코드나 링크(…#p2p=코드)에서 꺼냄 */
+    fun p2pCodeOf(s: String): String? = Regex("""([\w\-]{20,24}\.[\w\-]{40,46})$""").find(s.trim())?.groupValues?.get(1)
+    /** PC 가 같은 Wi-Fi 연결 때 알려 준 P2P 코드를 그 주소 · 같은 지문의 PC 들에 저장 (밖에서는 이 코드로 자동 연결) */
+    fun setP2p(c: Context, addr: String, fp: String, code: String) {
+        if (p2pCodeOf(code) == null) return
+        val l = load(c)
+        val n = l.map { if (it.addr == addr || (fp.isNotBlank() && it.fp.equals(fp, ignoreCase = true))) it.copy(p2p = code) else it }
+        if (n != l) save(c, n)
+    }
 
     /** PC 가 연결 때 알려 준 MAC 을 그 주소 · 같은 지문의 PC 들에 저장 (깨우기용) */
     fun setMac(c: Context, addr: String, fp: String, mac: String) {

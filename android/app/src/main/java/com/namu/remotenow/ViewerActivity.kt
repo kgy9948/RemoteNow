@@ -51,6 +51,8 @@ class ViewerActivity : Activity() {
         @JavascriptInterface fun setToken(t: String) = Hosts.setToken(this@ViewerActivity, fp, t)
         /** 깨우기(Wake-on-LAN)용 MAC 을 PC 목록에 저장 */
         @JavascriptInterface fun setMacs(m: String) = Hosts.setMac(this@ViewerActivity, addr, fp, m)
+        /** P2P 연결 코드 (같은 Wi-Fi 로 연결했을 때 PC 가 알려 줌) */
+        @JavascriptInterface fun setP2p(code: String) = Hosts.setP2p(this@ViewerActivity, addr, fp, code)
         /** 스크린샷 (PNG, base64) → 사진/RemoteNow */
         @JavascriptInterface fun saveImage(name: String, b64: String): Boolean = try {
             val bytes = Base64.decode(b64, Base64.DEFAULT)
@@ -105,6 +107,9 @@ class ViewerActivity : Activity() {
         } catch (_: Exception) { toast(getString(R.string.dl_fail, name)) }
     }
 
+    /** 같은 Wi-Fi: PC 주소 그대로. P2P: 웹사이트의 같은 화면이 WebRTC 로 PC 에 붙음 */
+    private fun startUrl(): String = intent.getStringExtra("p2p")?.let { "https://kgy9948.github.io/RemoteNow/app/?client=android#p2p=$it" } ?: "https://$addr/?client=android"
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,7 +141,7 @@ class ViewerActivity : Activity() {
         setContentView(web)
         Labs.maxRefresh(this)
         immersive()
-        web.loadUrl("https://$addr/?client=android")
+        web.loadUrl(startUrl())
     }
 
     private fun immersive() {
@@ -207,7 +212,7 @@ class ViewerActivity : Activity() {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             AlertDialog.Builder(this@ViewerActivity).setMessage(getString(R.string.load_error, addr)).setCancelable(false)
-                .setPositiveButton(R.string.retry) { _, _ -> view.loadUrl("https://$addr/?client=android") }
+                .setPositiveButton(R.string.retry) { _, _ -> view.loadUrl(startUrl()) }
                 .setNegativeButton(R.string.close) { _, _ -> finish() }.show()
         }
     }

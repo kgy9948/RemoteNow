@@ -49,6 +49,11 @@ public sealed class Config
     /// <summary>UPnP: 공유기에 포트를 자동으로 열어 인터넷에서 접속 (기본 꺼짐). UpnpPort 0 = 같은 번호</summary>
     public bool Upnp { get; set; }
     public int UpnpPort { get; set; }
+    /// <summary>P2P 직접 연결 (기본 꺼짐) · 연결 코드 (방.키, 비밀)</summary>
+    public bool P2p { get; set; }
+    /// <summary>처음 설정을 마친 판 (2 = 1.4.0 의 처음 설정: 부팅 · P2P · UPnP · PIN 없이). 낮으면 창을 열 때 한 번 보여 줌</summary>
+    public int SetupVersion { get; set; }
+    public string P2pCode { get; set; } = "";
     public bool Lab(string key) { var l = Labs; return l != null && l.TryGetValue(key, out var v) && v; }
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>

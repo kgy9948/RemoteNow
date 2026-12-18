@@ -67,7 +67,7 @@ public sealed class ViewerForm : Form
         };
         w.NewWindowRequested += (s, e) => { e.Handled = true; try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { } };
         var lang = English ? "en" : "ko";
-        w.Navigate($"https://{_addr}/?client=win&lang={lang}");
+        w.Navigate(_addr.StartsWith("p2p:") ? $"https://kgy9948.github.io/RemoteNow/app/?client=win&lang={lang}#p2p={_addr[4..]}" : $"https://{_addr}/?client=win&lang={lang}");
     }
 
     void OnCert(object sender, CoreWebView2ServerCertificateErrorDetectedEventArgs e)

@@ -147,12 +147,23 @@ public sealed class Core : ICore
     public Core(Config cfg)
     {
         Cfg = cfg; Auth = new Auth(cfg); Stream = new Streamer(cfg); Server = new Server(cfg, Auth, Stream);
+        P2p = new P2p(cfg, Auth, () => Server.Fingerprint);
         Auth.Changed += () => Changed?.Invoke();
         Server.SessionsChanged += () => { Changed?.Invoke(); SyncLabs(); };
         Tweaks = new LabTweaks(Config.Dir);
     }
     public readonly LabTweaks Tweaks;
+    public readonly P2p P2p;
     public event Action Changed;
+    public void SetP2p(bool on, bool newCode = false)
+    {
+        Cfg.P2p = on;
+        if (on && (newCode || string.IsNullOrEmpty(Cfg.P2pCode))) Cfg.P2pCode = RemoteNow.P2p.NewCode();
+        Cfg.Save();
+        if (on) P2p.Start(); else P2p.Stop();
+        Log.Write("P2P: " + (on ? "켬" : "끔") + (newCode ? " (새 코드)" : ""));
+        Changed?.Invoke();
+    }
 
     public void Start()
     {
@@ -167,6 +178,7 @@ public sealed class Core : ICore
         }
         Task.Run(() => Stream.Available);   // 인코더 미리 확인
         if (Cfg.Upnp && !Program.Loopback) StartUpnp();
+        if (Cfg.P2p) P2p.Start();
     }
     int UpnpExt => Cfg.UpnpPort > 0 ? Cfg.UpnpPort : Cfg.Port;
     CancellationTokenSource _upnp;
@@ -189,7 +201,7 @@ public sealed class Core : ICore
         if (on) StartUpnp(); else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).Wait(8000); }
         Changed?.Invoke();
     }
-    public void Stop() { _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
+    public void Stop() { P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
     public string ServerError;
 
     public Status GetStatus() => new()
@@ -199,7 +211,7 @@ public sealed class Core : ICore
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
         Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
-        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin, Upnp = Cfg.Upnp, UpnpState = Upnp.State
+        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin, Upnp = Cfg.Upnp, UpnpState = Upnp.State, P2p = Cfg.P2p, P2pCode = Cfg.P2p ? Cfg.P2pCode : "", P2pState = P2p.State
     };
     public void NewPin() => Auth.NewPin();
     public void Forget(string id) => Auth.Forget(id);

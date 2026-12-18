@@ -53,6 +53,7 @@ public sealed class MainWindow : Form
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\RemoteNow.Show");
         new Thread(() => { while (show.WaitOne()) try { BeginInvoke(new Action(Reveal)); } catch { } }) { IsBackground = true }.Start();
         Show("home");
+        Shown += (s, e) => { if (Shot.Mode == null && Config.Load().SetupVersion < SetupVer) BeginInvoke(new Action(FirstRun)); };
     }
 
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
@@ -335,6 +336,9 @@ public sealed class MainWindow : Form
     public void Connect(string addr)
     {
         addr = (addr ?? "").Trim();
+        // P2P 연결 코드 · 링크 (…#p2p=코드) 면 그대로 P2P 로
+        var pm = System.Text.RegularExpressions.Regex.Match(addr, @"(?:p2p=)?([\w\-]{20,24}\.[\w\-]{40,46})$");
+        if (pm.Success) { new ViewerForm("p2p:" + pm.Groups[1].Value).Show(); return; }
         if (addr.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) addr = addr[8..];
         addr = addr.TrimEnd('/');
         if (addr.Length == 0) return;
@@ -380,6 +384,7 @@ public sealed class MainWindow : Form
         if (st.Mode == "normal" && cur == "admin")
             Row(Btn(T("관리자 권한으로 다시 시작"), (s, e) => RestartElevated(), true));
 
+        Row(Btn(T("처음 설정 다시"), (s, e) => FirstRun()));
         Sec(T("PC 를 켤 때"));
         var bootCb = new CheckBox { Text = T("PC 가 켜지면 로그인 화면부터 자동 실행 (원격 로그인 가능 · UAC 한 번)"), Checked = BootReady(), AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f) };
         bootCb.CheckedChanged += (s, e) =>
@@ -416,6 +421,33 @@ public sealed class MainWindow : Form
         _flow.Controls.Add(upnp);
         if (st.Upnp) P(string.IsNullOrEmpty(st.UpnpState) ? T("공유기에 포트를 여는 중…") : st.UpnpState, st.UpnpState != null && st.UpnpState.StartsWith(T("열림")) ? Good : Warn, indent: 20);
         P(T("포트포워딩 없이 밖에서 접속하려면: 이 스위치(공유기가 UPnP 를 지원할 때), Tailscale, 또는 P2P 직접 연결을 쓰세요."), indent: 20);
+
+        Sec(T("P2P 직접 연결 (자체 VPN)"));
+        var p2p = new CheckBox { Text = T("포트포워딩 · 서버 없이 인터넷 너머에서 연결 (P2P)"), Checked = st.P2p, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f) };
+        p2p.CheckedChanged += (s, e) =>
+        {
+            if (p2p.Checked == _core.GetStatus().P2p) return;
+            if (p2p.Checked && !SystemWarning(T("P2P 직접 연결"), T("연결 코드를 가진 기기가 인터넷 어디서나 이 PC 에 직접 연결할 수 있게 합니다 (WebRTC · NAT 뚫기).\n\n· 연결 정보만 공개 중계(MQTT: broker.emqx.io · broker.hivemq.com)를 거치고, 연결 코드의 열쇠로 암호화되어 중계는 내용을 볼 수 없습니다. 화면 · 입력은 기기와 PC 가 직접 주고받습니다.\n· 연결 코드를 아는 사람은 이 PC 의 접속 화면까지 닿습니다. 연결하려면 그래도 PIN (또는 페어링)이 필요합니다.\n· 코드가 새어 나갔으면 '새 코드' 를 누르세요 (옛 코드는 바로 못 씀).\n· 양쪽 모두 엄격한 NAT(일부 LTE · 회사망)면 연결되지 않을 수 있습니다."), T("이해했고 켭니다"), T("🌐 P2P 직접 연결"))) { p2p.Checked = false; return; }
+            _core.SetP2p(p2p.Checked);
+            Show("settings", true);
+        };
+        _flow.Controls.Add(p2p);
+        if (st.P2p && !string.IsNullOrEmpty(st.P2pCode))
+        {
+            string url = "https://kgy9948.github.io/RemoteNow/app/#p2p=" + st.P2pCode;
+            P(string.IsNullOrEmpty(st.P2pState) ? T("중계에 연결하는 중…") : st.P2pState, st.P2pState != null && st.P2pState.Contains("P2P") ? Good : Warn, indent: 20);
+            P(T("폰 앱은 같은 Wi-Fi 에서 한 번 연결하면 코드를 저장해 두고, 밖에서는 자동으로 P2P 로 붙습니다. 다른 기기 · 브라우저는 아래 QR 을 찍거나 링크를 여세요."), indent: 20);
+            try
+            {
+                using var gen = new QRCoder.QRCodeGenerator();
+                var png = new QRCoder.PngByteQRCode(gen.CreateQrCode(url, QRCoder.QRCodeGenerator.ECCLevel.M)).GetGraphic(4, new byte[] { 0, 0, 0 }, new byte[] { 255, 255, 255 });
+                var img = Image.FromStream(new MemoryStream(png));
+                _flow.Controls.Add(new PictureBox { Image = img, Size = new Size(180, 180), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Margin = new Padding(20, 6, 0, 6) });
+            }
+            catch { }
+            Row(Btn(T("링크 복사"), (s, e) => Clipboard.SetText(url)), Btn(T("코드만 복사"), (s, e) => Clipboard.SetText(st.P2pCode)),
+                Btn(T("새 코드"), (s, e) => { if (MessageBox.Show(this, T("새 연결 코드를 만들까요? 옛 코드로는 더 이상 연결할 수 없고, 기기들은 같은 Wi-Fi 에서 다시 한 번 연결하거나 새 코드를 넣어야 합니다."), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) { _core.SetP2p(true, true); Show("settings", true); } }));
+        }
 
         Sec(T("Windows 시작 시"));
         var auto = new CheckBox { Text = T("로그온하면 트레이에서 시작"), Checked = Startup.RunSet || (cur == "admin" && Startup.TaskExists), AutoSize = true, ForeColor = Fg };
@@ -581,6 +613,69 @@ public sealed class MainWindow : Form
     }
 
     // ── 정보 ──
+    const int SetupVer = 2;
+    /// <summary>처음 설정 (처음 켤 때 · 새 기능이 생긴 업데이트 뒤 한 번 · 설정 › 처음 설정 다시): 이름 · PC 를 켤 때 · 밖에서 접속 · 보안 · FFmpeg</summary>
+    void FirstRun()
+    {
+        var st = _core.GetStatus(); var cfg = Config.Load();
+        using var f = new Form { Text = T("RemoteNow 처음 설정"), BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 10f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, ClientSize = new Size(620, 600), Padding = new Padding(22) };
+        f.HandleCreated += (s, e) => DarkTitle(f);
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        Label L(string t, Color c, float size = 10f, bool bold = false, int top = 0) => new() { Text = t, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = c, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, top, 0, 4) };
+        RadioButton R(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(6, 2, 0, 2) };
+        CheckBox C(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(6, 2, 0, 2) };
+        flow.Controls.Add(L(T("RemoteNow 를 어떻게 쓸지 정합니다. 나중에 설정에서 언제든 바꿀 수 있습니다."), Sub));
+
+        flow.Controls.Add(L(T("1. 이 PC 의 이름"), Fg, 11f, true, 12));
+        var name = new TextBox { Text = st.Name ?? cfg.HostName, Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(6, 2, 0, 2) };
+        flow.Controls.Add(name);
+
+        flow.Controls.Add(L(T("2. PC 를 켤 때"), Fg, 11f, true, 12));
+        bool bootNow = BootReady();
+        var rBoot = R(T("로그인 화면부터 자동 실행 — 다시 시작해도 원격으로 로그인 (추천 · UAC 한 번)"), bootNow || cfg.RunMode is "normal" or "");
+        var rLogon = R(T("로그인하면 트레이에서 시작"), !bootNow && cfg.RunMode != "normal" && cfg.RunMode != "");
+        var rKeep = R(T("지금 방식 그대로"), false);
+        if (bootNow) { rBoot.Checked = false; rKeep.Checked = true; rKeep.Text = T("지금 방식 그대로 (로그인 화면부터 실행 중)"); }
+        flow.Controls.AddRange(new Control[] { rBoot, rLogon, rKeep });
+
+        flow.Controls.Add(L(T("3. 밖에서 (다른 Wi-Fi · LTE) 접속"), Fg, 11f, true, 12));
+        var cP2p = C(T("P2P 직접 연결 — 포트포워딩 · 서버 없이 (추천)"), true);
+        var cUpnp = C(T("공유기에 포트 자동으로 열기 (UPnP)"), st.Upnp);
+        flow.Controls.AddRange(new Control[] { cP2p, cUpnp });
+        flow.Controls.Add(L(T("둘 다 연결하려면 PIN (또는 페어링)이 필요합니다. Tailscale 을 쓰면 아무것도 켜지 않아도 됩니다."), Sub));
+
+        flow.Controls.Add(L(T("4. 보안"), Fg, 11f, true, 12));
+        var cNoPin = C(T("같은 Wi-Fi · Tailscale 에서는 PIN 없이 바로 연결 (위험 · 경고 두 번)"), st.NoPin);
+        flow.Controls.Add(cNoPin);
+
+        Button ff = null;
+        if (string.IsNullOrEmpty(st.Ffmpeg))
+        {
+            flow.Controls.Add(L(T("5. 화면 보내기 (FFmpeg)"), Fg, 11f, true, 12));
+            flow.Controls.Add(L(T("화면을 보내려면 FFmpeg 가 필요합니다 (한 번만 받으면 됨, 약 90MB)."), Warn));
+            ff = Btn(T("FFmpeg 받기"), async (s, e) => await GetFfmpeg((Button)s), true); flow.Controls.Add(ff);
+        }
+
+        var ok = Btn(T("이대로 시작"), (s, e) => { }, true); ok.DialogResult = DialogResult.OK;
+        var later = Btn(T("나중에"), (s, e) => { }); later.DialogResult = DialogResult.Cancel;
+        var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 18, 0, 0) };
+        row.Controls.AddRange(new Control[] { ok, later });
+        flow.Controls.Add(row);
+        f.Controls.Add(flow);
+        var res = f.ShowDialog(this);
+        var c = Config.Load(); c.SetupVersion = SetupVer; c.Save();   // '나중에' 도 다시 묻지 않음 (설정 › 처음 설정 다시)
+        if (res != DialogResult.OK) return;
+
+        if (!string.IsNullOrWhiteSpace(name.Text) && name.Text.Trim() != st.Name) _core.SetName(name.Text);
+        if (cNoPin.Checked != st.NoPin) { if (!cNoPin.Checked || NoPinWarning()) _core.SetNoPin(cNoPin.Checked); }
+        if (cUpnp.Checked != st.Upnp) _core.SetUpnp(cUpnp.Checked);
+        if (cP2p.Checked != st.P2p) _core.SetP2p(cP2p.Checked);
+        if (rBoot.Checked && !bootNow) { ApplyMode("boottask"); return; }   // UAC · 다시 시작
+        if (rLogon.Checked && (bootNow || !Startup.RunSet)) { Startup.SetRun(true); }
+        Show("home", true);
+    }
+
     void BuildAbout()
     {
         H("RemoteNow " + Program.Version);

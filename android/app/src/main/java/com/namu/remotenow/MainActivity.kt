@@ -88,13 +88,25 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    override fun onResume() { super.onResume(); refresh(); if (getSharedPreferences("app", MODE_PRIVATE).getInt("setup", 0) < 2) firstRun() }
+
+    /** 처음 설정 (처음 켤 때 · 새 기능이 생긴 업데이트 뒤 한 번): PC 추가 방법 · P2P · 켜지면 바로 연결 · 업데이트 확인 */
+    private fun firstRun() {
+        getSharedPreferences("app", MODE_PRIVATE).edit().putInt("setup", 2).apply()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(10), dp(22), 0) }
+        box.addView(text(getString(R.string.setup_body), 14f))
+        val upd = CheckBox(this).apply { text = getString(R.string.setup_update); isChecked = Updater.auto(this@MainActivity) }
+        box.addView(upd)
+        AlertDialog.Builder(this).setTitle(R.string.setup_title).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.setup_add) { _, _ -> Updater.setAuto(this, upd.isChecked); addDialog() }
+            .setNegativeButton(R.string.close) { _, _ -> Updater.setAuto(this, upd.isChecked) }.show()
+    }
 
     private fun refresh() {
         list.removeAllViews()
         val hosts = Hosts.load(this)
         if (hosts.isEmpty()) list.addView(text(getString(R.string.none_saved), 14f, sub))
-        hosts.forEach { h -> list.addView(row(h.name.ifBlank { h.addr }, h.addr + if (h.mac.isNotBlank()) " · " + getString(R.string.wake_ok) else "", { open(h) }, { options(h) })) }
+        hosts.forEach { h -> list.addView(row(h.name.ifBlank { h.addr }, (if (h.addr.startsWith("p2p:")) getString(R.string.p2p_only) else h.addr) + (if (h.p2p.isNotBlank() && !h.addr.startsWith("p2p:")) " · P2P" else "") + if (h.mac.isNotBlank()) " · " + getString(R.string.wake_ok) else "", { open(h) }, { options(h) })) }
     }
 
     private fun row(title: String, detail: String, onClick: () -> Unit, onLong: (() -> Unit)?): View {
@@ -108,7 +120,19 @@ class MainActivity : Activity() {
         return r.also { it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) } }
     }
 
-    private fun open(h: Host) = startActivity(Intent(this, ViewerActivity::class.java).putExtra("addr", h.addr).putExtra("name", h.name))
+    private fun launch(h: Host, p2p: String?) = startActivity(Intent(this, ViewerActivity::class.java).putExtra("addr", h.addr).putExtra("name", h.name).apply { if (p2p != null) putExtra("p2p", p2p) })
+
+    /** 같은 Wi-Fi 에서 닿으면 그대로, 아니면 저장해 둔 P2P 코드로 (밖에서도 포트포워딩 없이) */
+    private fun open(h: Host) {
+        if (h.addr.startsWith("p2p:")) return launch(h, h.p2p)
+        if (h.p2p.isBlank()) return launch(h, null)
+        val hp = Hosts.normalize(h.addr)
+        val host = hp.substringBeforeLast(':').trim('[', ']'); val port = hp.substringAfterLast(':').toIntOrNull() ?: 48300
+        thread {
+            val up = try { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 1200); true } } catch (_: Exception) { false }
+            runOnUiThread { if (!up) Toast.makeText(this, R.string.p2p_via, Toast.LENGTH_SHORT).show(); launch(h, if (up) null else h.p2p) }
+        }
+    }
 
     /** PC 길게 누르기: 깨우기 (Wake-on-LAN, 한 번 연결해서 MAC 을 알고 있을 때) · 지우기 */
     private fun options(h: Host) {
@@ -222,6 +246,8 @@ class MainActivity : Activity() {
         box.addView(addr); box.addView(name)
         AlertDialog.Builder(this).setTitle(R.string.add).setView(box)
             .setPositiveButton(R.string.ok) { _, _ ->
+                val code = Hosts.p2pCodeOf(addr.text.toString())
+                if (code != null) { Hosts.upsert(this, Host("p2p:" + code.substringBefore('.'), name.text.toString().trim().ifBlank { "P2P PC" }, "", "", code)); refresh(); return@setPositiveButton }
                 val a = Hosts.normalize(addr.text.toString())
                 if (a.isNotEmpty()) { Hosts.upsert(this, Host(a, name.text.toString().trim(), "")); refresh() }
             }
