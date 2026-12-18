@@ -17,7 +17,7 @@ public static class Shot
             Devices = new() { new() { Id = "a", Name = "Galaxy Tab S9", LastSeen = DateTime.Now.AddMinutes(-3) }, new() { Id = "b", Name = "Galaxy S24 Ultra", LastSeen = DateTime.Now.AddDays(-1) } },
             Sessions = new() { new() { Id = "s", Device = "Galaxy Tab S9", Ip = "192.168.0.21", Since = DateTime.Now.AddMinutes(-12) } }
         };
-        public void NewPin() { } public void Forget(string id) { } public void Kick(string id) { } public void SetName(string n) { } public void SetQuality(int w, int f, int k) { } public void SetLab(string key, bool on) { } public void RevertLabs() { } public void SetNoPin(bool on) { }
+        public void NewPin() { } public void Forget(string id) { } public void Kick(string id) { } public void SetName(string n) { } public void SetQuality(int w, int f, int k) { } public void SetLab(string key, bool on) { } public void RevertLabs() { } public void SetNoPin(bool on) { } public void SetUpnp(bool on) { }
     }
 
     public static string Mode;   // 스크린샷: 실행 방식 라디오

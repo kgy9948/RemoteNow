@@ -145,3 +145,15 @@ PIN 없이 바로 연결	Connect without a PIN
 🔓 보안 경고 (1/2)	🔓 Security warning (1/2)
 부팅 실행이 등록되어 있지만 지금 돌고 있지 않습니다 (업데이트 · 삭제로 파일이 바뀌었을 수 있음). 다시 등록하세요.	Start-at-boot is registered but not running right now (an update or removal may have changed its files). Register it again.
 부팅 실행 복구 (UAC)	Repair start at boot (UAC)
+인터넷에서 접속 (UPnP)	Access from the internet (UPnP)
+공유기에 포트 자동으로 열기 (UPnP)	Open a port on the router automatically (UPnP)
+공유기에 포트 자동으로 열기	Open a port on the router automatically
+공유기(UPnP)에 TCP {0} 번 포트를 열어, 포트포워딩을 직접 하지 않아도 인터넷 어디서나 이 PC 에 접속할 수 있게 합니다.\n\n· 인터넷의 누구든 이 PC 의 RemoteNow 접속 화면까지는 닿을 수 있습니다. 연결하려면 그래도 PIN (또는 페어링)이 필요합니다.\n· 'PIN 없이 바로 연결' 은 인터넷 연결에는 적용되지 않습니다.\n· 공유기에서 UPnP 가 꺼져 있거나 통신사가 CGNAT 를 쓰면 열리지 않습니다 (상태에 이유가 나옴).\n\n끄기 · 앱을 끝낼 때 · 앱을 지울 때 공유기에서 포트를 닫습니다.	Opens TCP port {0} on the router (UPnP) so you can reach this PC from anywhere on the internet without setting up port forwarding.\n\n· Anyone on the internet can reach RemoteNow's sign-in page on this PC. Connecting still needs the PIN (or pairing).\n· 'Connect without a PIN' never applies to internet connections.\n· It won't open if UPnP is off on the router or your ISP uses CGNAT (the status shows why).\n\nThe port is closed on the router when you turn this off, quit the app or uninstall it.
+🌐 인터넷에 열기	🌐 Open to the internet
+공유기에 포트를 여는 중…	Opening the port on the router…
+열림	Open
+포트포워딩 없이 밖에서 접속하려면: 이 스위치(공유기가 UPnP 를 지원할 때), Tailscale, 또는 P2P 직접 연결을 쓰세요.	To connect from outside without port forwarding: use this switch (if the router supports UPnP), Tailscale, or the P2P direct connection.
+공유기를 찾지 못했습니다 (공유기에서 UPnP 가 꺼져 있을 수 있음)	Couldn't find the router (UPnP may be off on it)
+공유기 포트는 열었지만 바깥 주소 {0} 가 사설 IP 입니다 (통신사 CGNAT · 공유기 두 대). 인터넷에서는 닿지 않습니다.	The router port is open, but its outside address {0} is private (ISP CGNAT or two routers). It can't be reached from the internet.
+열림: {0}:{1} → 이 PC {2}:{3}	Open: {0}:{1} → this PC {2}:{3}
+포트를 열지 못했습니다: 	Couldn't open the port: 

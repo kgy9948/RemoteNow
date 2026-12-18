@@ -404,6 +404,19 @@ public sealed class MainWindow : Form
         _flow.Controls.Add(noPin);
         P(T("켜면 6자리 PIN 을 넣지 않고 바로 연결됩니다. 인터넷(공인 IP)에서 오는 연결은 그래도 PIN 이 필요합니다. 연결된 기기는 '기기' 에 남으니 모르는 기기는 지우세요."), indent: 20);
 
+        Sec(T("인터넷에서 접속 (UPnP)"));
+        var upnp = new CheckBox { Text = T("공유기에 포트 자동으로 열기 (UPnP)"), Checked = st.Upnp, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f) };
+        upnp.CheckedChanged += (s, e) =>
+        {
+            if (upnp.Checked == _core.GetStatus().Upnp) return;
+            if (upnp.Checked && !SystemWarning(T("공유기에 포트 자동으로 열기"), string.Format(T("공유기(UPnP)에 TCP {0} 번 포트를 열어, 포트포워딩을 직접 하지 않아도 인터넷 어디서나 이 PC 에 접속할 수 있게 합니다.\n\n· 인터넷의 누구든 이 PC 의 RemoteNow 접속 화면까지는 닿을 수 있습니다. 연결하려면 그래도 PIN (또는 페어링)이 필요합니다.\n· 'PIN 없이 바로 연결' 은 인터넷 연결에는 적용되지 않습니다.\n· 공유기에서 UPnP 가 꺼져 있거나 통신사가 CGNAT 를 쓰면 열리지 않습니다 (상태에 이유가 나옴).\n\n끄기 · 앱을 끝낼 때 · 앱을 지울 때 공유기에서 포트를 닫습니다."), st.Port), T("이해했고 켭니다"), T("🌐 인터넷에 열기"))) { upnp.Checked = false; return; }
+            _core.SetUpnp(upnp.Checked);
+            Show("settings", true);
+        };
+        _flow.Controls.Add(upnp);
+        if (st.Upnp) P(string.IsNullOrEmpty(st.UpnpState) ? T("공유기에 포트를 여는 중…") : st.UpnpState, st.UpnpState != null && st.UpnpState.StartsWith(T("열림")) ? Good : Warn, indent: 20);
+        P(T("포트포워딩 없이 밖에서 접속하려면: 이 스위치(공유기가 UPnP 를 지원할 때), Tailscale, 또는 P2P 직접 연결을 쓰세요."), indent: 20);
+
         Sec(T("Windows 시작 시"));
         var auto = new CheckBox { Text = T("로그온하면 트레이에서 시작"), Checked = Startup.RunSet || (cur == "admin" && Startup.TaskExists), AutoSize = true, ForeColor = Fg };
         auto.CheckedChanged += (s, e) => { if (cur == "admin") { if (!auto.Checked) ElevatedTask(false); else ElevatedTask(true); } else Startup.SetRun(auto.Checked); };

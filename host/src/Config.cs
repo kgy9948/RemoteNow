@@ -46,6 +46,9 @@ public sealed class Config
     public Dictionary<string, bool> Labs { get; set; } = new();
     /// <summary>PIN 없이 바로 연결 (위험 · 기본 꺼짐). 켜도 같은 망(사설 IP · Tailscale)에서 온 연결만 PIN 을 건너뜀</summary>
     public bool NoPin { get; set; }
+    /// <summary>UPnP: 공유기에 포트를 자동으로 열어 인터넷에서 접속 (기본 꺼짐). UpnpPort 0 = 같은 번호</summary>
+    public bool Upnp { get; set; }
+    public int UpnpPort { get; set; }
     public bool Lab(string key) { var l = Labs; return l != null && l.TryGetValue(key, out var v) && v; }
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>

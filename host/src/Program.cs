@@ -57,8 +57,11 @@ public static class Program
             if (args.Contains("--install-service")) return ServiceSetup.Install(args) ? 0 : 1;
             if (args.Contains("--uninstall-service")) return ServiceSetup.Uninstall() ? 0 : 1;
             // 앱 제거(설치 프로그램의 cleanup.exec) · 문제가 생겼을 때: 실험실이 바꿔 둔 시스템 값을 원래대로
+            if (args.Contains("--upnp-check")) { var r = Upnp.Check().GetAwaiter().GetResult(); Log.Write("UPnP 확인: " + r); try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "remotenow-upnp.txt"), r); } catch { } return 0; }
             if (args.Contains("--revert-labs"))
             {
+                // 앱을 지울 때: 공유기에 열어 둔 포트도 닫음
+                try { var uc = Config.Load(); if (uc.Upnp) Upnp.Unmap(uc.UpnpPort > 0 ? uc.UpnpPort : uc.Port).Wait(8000); } catch { }
                 LabTweaks.RevertDir(Config.Dir);
                 if (Native.IsAdmin) LabTweaks.RevertDir(ServiceDir);
                 return 0;
@@ -163,8 +166,30 @@ public sealed class Core : ICore
             if (Native.IsAdmin) Firewall.Ensure(Cfg.Port);
         }
         Task.Run(() => Stream.Available);   // 인코더 미리 확인
+        if (Cfg.Upnp && !Program.Loopback) StartUpnp();
     }
-    public void Stop() { Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
+    int UpnpExt => Cfg.UpnpPort > 0 ? Cfg.UpnpPort : Cfg.Port;
+    CancellationTokenSource _upnp;
+    /// <summary>UPnP: 열고 20분마다 다시 (공유기 재부팅 · 임대 만료 대비)</summary>
+    void StartUpnp()
+    {
+        _upnp?.Cancel(); var cts = _upnp = new CancellationTokenSource();
+        Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                await Upnp.Map(Cfg.Port, UpnpExt); Changed?.Invoke();
+                try { await Task.Delay(TimeSpan.FromMinutes(20), cts.Token); } catch { break; }
+            }
+        });
+    }
+    public void SetUpnp(bool on)
+    {
+        Cfg.Upnp = on; Cfg.Save();
+        if (on) StartUpnp(); else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).Wait(8000); }
+        Changed?.Invoke();
+    }
+    public void Stop() { _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
     public string ServerError;
 
     public Status GetStatus() => new()
@@ -174,7 +199,7 @@ public sealed class Core : ICore
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
         Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
-        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin
+        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin, Upnp = Cfg.Upnp, UpnpState = Upnp.State
     };
     public void NewPin() => Auth.NewPin();
     public void Forget(string id) => Auth.Forget(id);
