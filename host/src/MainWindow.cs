@@ -543,7 +543,8 @@ public sealed class MainWindow : Form
         try
         {
             using var http = new HttpClient(); http.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteNow");
-            var j = System.Text.Json.Nodes.JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/kgy9948/RemoteNow/releases/latest"));
+            var j = await SiteReleases.Latest(http, "RemoteNow")   // 사이트 releases.json 먼저 (GitHub 한도에 덜 걸림)
+                    ?? System.Text.Json.Nodes.JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/kgy9948/RemoteNow/releases/latest"));
             var tag = ((string)j?["tag_name"] ?? "").TrimStart('v');
             if (Version.TryParse(tag, out var v) && v > Version.Parse(Program.Version))
             {

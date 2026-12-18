@@ -1,5 +1,12 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.2.1 (2026-12-18)
+- 업데이트 확인이 사이트의 releases.json 을 먼저 읽어 GitHub 요청 한도(403)에 덜 걸립니다.
+
+---
+
+- Update checks read the site's releases.json first, so they hit GitHub's rate limit (403) less often.
+
 ## 1.2.0 (2026-12-18)
 - 🧪 **실험실 2차** (모두 기본 꺼짐). ⚙ 표시는 시스템 설정을 잠시 바꾸는 기능으로, 켤 때 무엇을 바꾸는지 · 생길 수 있는 문제 · 되돌리는 법을 보여 주고 '이해했고 켭니다' 를 눌러야 켜집니다. 바꾸기 전 값을 먼저 저장해 두었다가 정확히 원래대로 되돌립니다.
   - PC — *원격 연결 중 PC 절전 · 화면 꺼짐 막기* (전원 요청만, 시스템 값은 그대로).
