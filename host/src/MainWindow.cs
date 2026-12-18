@@ -405,12 +405,13 @@ public sealed class MainWindow : Form
         // ── 실험실 (기본 꺼짐) ──
         Sec("🧪 " + T("실험실"));
         P(T("실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요."), Warn);
-        void Lab(string key, string title, string desc, string confirm = null)
+        void Lab(string key, string title, string desc, string confirm = null, string system = null)
         {
-            var cb = new CheckBox { Text = "🧪 " + title, Checked = st.Labs != null && st.Labs.TryGetValue(key, out var v) && v, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
+            var cb = new CheckBox { Text = "🧪 " + title + (system != null ? "  ⚙" : ""), Checked = st.Labs != null && st.Labs.TryGetValue(key, out var v) && v, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
             cb.CheckedChanged += (s, e) =>
             {
                 if (cb.Checked && confirm != null && MessageBox.Show(this, confirm, "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { cb.Checked = false; return; }
+                if (cb.Checked && system != null && !SystemWarning(title, system)) { cb.Checked = false; return; }
                 _core.SetLab(key, cb.Checked);
             };
             _flow.Controls.Add(cb);
@@ -419,6 +420,40 @@ public sealed class MainWindow : Form
         Lab("lab.lockOnDisconnect", T("원격 연결이 끝나면 PC 잠그기"), T("모든 기기의 연결이 끝나고 5초 안에 다시 붙지 않으면 이 PC 를 잠급니다 (PC 에서 직접 끊은 경우는 빼고)."),
             T("켜면 원격 연결이 끝날 때마다 이 PC 가 잠깁니다. 이 PC 앞에 있는 사람도 다시 로그인해야 합니다. 켤까요?"));
         Lab("lab.idleFrames", T("화면이 그대로면 프레임 보내지 않기"), T("화면이 바뀔 때만 프레임을 보내 데이터 · 전력을 아낍니다. 일부 기기에서 마지막 변화가 늦게 보일 수 있습니다. 새 연결부터 적용."));
+        Lab("lab.keepAwake", T("원격 연결 중 PC 절전 · 화면 꺼짐 막기"), T("기기가 조작 중일 때 이 PC 가 절전 모드로 들어가거나 화면이 꺼지지 않게 합니다. 시스템 설정은 바꾸지 않고, 연결이 끝나면 저절로 풀립니다."));
+        P(T("⚙ 표시는 Windows 설정을 잠시 바꾸는 기능입니다. 원격 조작 연결이 있을 때만 바꾸고, 바꾸기 전 값을 저장해 두었다가 연결이 모두 끝나면(5초 뒤) · 끄면 · '모두 되돌리기' · 앱을 지울 때 정확히 원래대로 되돌립니다."), Warn);
+        Lab("lab.lightVisuals", T("원격 연결 중 Windows 애니메이션 끄기"), T("창 · 메뉴 · 툴팁 애니메이션과 부드러운 스크롤을 꺼서 화면 변화가 줄어 원격 화면이 덜 밀리고 데이터도 덜 씁니다."),
+            system: T("바꾸는 값 (SystemParametersInfo, 지금 로그인 세션에만 · 사용자 프로필에는 쓰지 않음):\n· 창 최소화/최대화 애니메이션 (SPI_SETANIMATION)\n· 창 안 애니메이션 (SPI_SETCLIENTAREAANIMATION)\n· 메뉴 · 콤보 상자 · 툴팁 애니메이션, 메뉴 선택 흐리기 (SPI_SETMENUANIMATION · SPI_SETCOMBOBOXANIMATION · SPI_SETTOOLTIPANIMATION · SPI_SETSELECTIONFADE)\n· 목록 부드러운 스크롤 (SPI_SETLISTBOXSMOOTHSCROLLING)\n\n생길 수 있는 문제: 연결 중에는 이 PC 앞에서도 애니메이션이 꺼져 보입니다. 다른 프로그램이 같은 설정을 바꾸면 되돌릴 때 그 변경을 덮어쓸 수 있습니다.\n\n되돌리는 법: 연결이 끝나면 저절로 되돌립니다. 끄기 · 설정 › 실험실 › 모두 되돌리기 · 앱 제거로도 되돌리고, 그래도 남으면 로그아웃하거나 다시 시작하면 원래대로 돌아옵니다."));
+        Lab("lab.wifiPerf", T("원격 연결 중 Wi-Fi 절전 끄기"), T("전원 계획의 '무선 어댑터 절전 모드' 를 최대 성능으로 바꿔 Wi-Fi 지연 · 끊김을 줄입니다 (Wi-Fi 로 연결된 PC 에서만 효과)."),
+            system: T("바꾸는 값 (지금 쓰는 전원 계획):\n· 무선 어댑터 설정 › 절전 모드 (19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 / 12bbebe6-58d6-4636-95bb-3217ef867c1a)\n· 전원 연결 시 · 배터리 사용 시 둘 다 → 0 (최대 성능)\n\n생길 수 있는 문제: 연결 중에는 노트북 배터리가 조금 더 빨리 닳습니다. 일반 권한에서는 회사 정책 등으로 바꾸지 못할 수 있습니다 (그때는 아무것도 바꾸지 않고 이 설정 화면에 오류를 보여 줌).\n\n되돌리는 법: 연결이 끝나면 바꾸기 전 값으로 저절로 되돌립니다. 끄기 · 설정 › 실험실 › 모두 되돌리기 · 앱 제거로도 되돌립니다. 직접 하려면 제어판 › 전원 옵션 › 고급 전원 관리 옵션 › 무선 어댑터 설정 › 절전 모드."));
+        if (st.LabActive is { Count: > 0 }) P(T("지금 바뀌어 있음: ") + string.Join(", ", st.LabActive), Warn, indent: 20);
+        if (!string.IsNullOrEmpty(st.LabError)) P(T("마지막 오류: ") + st.LabError, Bad, indent: 20);
+        Row(Btn(T("실험실 › 모두 되돌리기"), (s, e) =>
+        {
+            if (MessageBox.Show(this, T("실험 기능을 모두 끄고, 실험실이 바꿔 둔 Windows 설정을 원래 값으로 되돌릴까요?"), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            _core.RevertLabs();
+            var after = _core.GetStatus();
+            MessageBox.Show(this, string.IsNullOrEmpty(after.LabError) ? T("모두 되돌렸습니다.") : T("일부를 되돌리지 못했습니다: ") + after.LabError, "RemoteNow");
+            Show("settings", true);
+        }));
+    }
+
+    /// <summary>시스템을 바꾸는 실험 기능을 켤 때: 무엇을 바꾸는지 · 문제 · 되돌리는 법을 보여 주고 '이해했고 켭니다' 를 눌러야 켬</summary>
+    bool SystemWarning(string title, string body)
+    {
+        using var f = new Form { Text = "🧪 " + title, BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 9.5f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(18) };
+        var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        flow.Controls.Add(new Label { Text = T("⚠ 이 기능은 Windows 설정을 바꿉니다"), AutoSize = true, ForeColor = Warn, Font = new Font(UiFont, 11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
+        flow.Controls.Add(new Label { Text = body, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(0, 0, 0, 14) });
+        var ok = Btn(T("이해했고 켭니다"), (s, e) => { }, true); ok.DialogResult = DialogResult.OK;
+        var no = Btn(T("취소"), (s, e) => { }); no.DialogResult = DialogResult.Cancel;
+        var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
+        row.Controls.AddRange(new Control[] { ok, no });
+        flow.Controls.Add(row);
+        f.Controls.Add(flow);
+        f.AcceptButton = null; f.CancelButton = no;   // Enter 로 실수로 켜지지 않게
+        return f.ShowDialog(this) == DialogResult.OK;
     }
 
     void ApplyMode(string mode)

@@ -134,6 +134,7 @@ class ViewerActivity : Activity() {
             }
         }
         setContentView(web)
+        Labs.maxRefresh(this)
         immersive()
         web.loadUrl("https://$addr/?client=android")
     }
@@ -168,6 +169,11 @@ class ViewerActivity : Activity() {
         AlertDialog.Builder(this).setMessage(R.string.leave_q)
             .setPositiveButton(R.string.ok) { _, _ -> finish() }.setNegativeButton(R.string.cancel, null).show()
     }
+
+    // 🧪 실험실: 원격 화면이 보이는 동안만 (화면을 떠나면 바로 원래대로)
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    override fun onStart() { super.onStart(); Labs.animOff(this); wifiLock = Labs.wifiLock(this) }
+    override fun onStop() { try { wifiLock?.release() } catch (_: Exception) { }; wifiLock = null; Labs.restore(this); super.onStop() }
 
     override fun onDestroy() { try { web.destroy() } catch (_: Exception) { }; super.onDestroy() }
 

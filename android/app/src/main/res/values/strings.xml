@@ -47,4 +47,19 @@
     <string name="upd_need_install">Allow RemoteNow to install apps, then tap the update again.</string>
     <string name="upd_failed">Update failed: %1$s</string>
     <string name="upd_size">the downloaded file size does not match</string>
+    <string name="lab_refresh">Remote screen at the highest refresh rate</string>
+    <string name="lab_refresh_desc">Asks this phone to show the remote screen at its highest refresh rate (e.g. 120 Hz) so the cursor and scrolling feel smoother. Only this app\'s window; uses a little more battery.</string>
+    <string name="lab_wifi">Wi-Fi low-latency mode while controlling</string>
+    <string name="lab_wifi_desc">While the remote screen is shown, keeps Wi-Fi out of power saving for lower latency and fewer stutters.</string>
+    <string name="lab_wifi_warn">What changes: while the remote screen is on screen, RemoteNow holds a Wi-Fi low-latency lock (WifiManager WIFI_MODE_FULL_LOW_LATENCY), which turns off Wi-Fi power saving for the whole phone. No setting is saved.\n\nPossible problems: more battery use and heat while controlling.\n\nHow to undo: released as soon as you leave the remote screen, close the app or turn this off. Android also releases it if the app stops.</string>
+    <string name="lab_anim">Turn off system animations while controlling</string>
+    <string name="lab_anim_desc">While the remote screen is shown, sets Android\'s animation scales to off so dialogs, the keyboard and switching react faster. Needs a one-time permission from a PC (adb).</string>
+    <string name="lab_anim_warn">What changes (Settings.Global, while the remote screen is shown):\n· window_animation_scale\n· transition_animation_scale\n· animator_duration_scale\n→ 0 (off). The previous values are saved first.\n\nPossible problems: animations are off in every app while the remote screen is shown. If the app is uninstalled or the permission is removed while the remote screen is open, the values can stay off.\n\nHow to undo: put back exactly when you leave the remote screen, turn this off, or use Labs › Revert all; if the app was force-stopped, on its next start. By hand: Developer options › Window / Transition animation scale and Animator duration scale → 1x, or adb shell settings put global window_animation_scale 1 (same for the other two).</string>
+    <string name="lab_agree">I understand, turn it on</string>
+    <string name="lab_grant_help">Turning off system animations needs the WRITE_SECURE_SETTINGS permission, which only a PC can give (once):\n\n1. Turn on USB debugging on this phone and connect it to a PC with adb.\n2. On the PC run:\n%1$s\n3. Come back here and turn it on.\n\nYou can take it back any time with the same command using revoke instead of grant.</string>
+    <string name="lab_copy">Copy command</string>
+    <string name="lab_system_note">⚙ = changes Android settings for a while. The previous values are saved and put back exactly.</string>
+    <string name="lab_revert">Revert all</string>
+    <string name="lab_reverted">All labs are off and the changed settings are back.</string>
+    <string name="lab_revert_fail">Labs are off, but some settings could not be put back (permission removed?). Set the animation scales to 1x in Developer options.</string>
 </resources>

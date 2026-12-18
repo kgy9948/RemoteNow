@@ -1,5 +1,26 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.2.0 (2026-12-18)
+- 🧪 **실험실 2차** (모두 기본 꺼짐). ⚙ 표시는 시스템 설정을 잠시 바꾸는 기능으로, 켤 때 무엇을 바꾸는지 · 생길 수 있는 문제 · 되돌리는 법을 보여 주고 '이해했고 켭니다' 를 눌러야 켜집니다. 바꾸기 전 값을 먼저 저장해 두었다가 정확히 원래대로 되돌립니다.
+  - PC — *원격 연결 중 PC 절전 · 화면 꺼짐 막기* (전원 요청만, 시스템 값은 그대로).
+  - PC ⚙ — *원격 연결 중 Windows 애니메이션 끄기*: 창 최소화/최대화 · 창 안 · 메뉴 · 콤보 상자 · 툴팁 애니메이션, 메뉴 선택 흐리기, 목록 부드러운 스크롤 (SystemParametersInfo, 지금 로그인 세션에만). 화면 변화가 줄어 덜 밀리고 데이터를 덜 씁니다.
+  - PC ⚙ — *원격 연결 중 Wi-Fi 절전 끄기*: 지금 전원 계획의 '무선 어댑터 설정 › 절전 모드' (전원 연결 · 배터리) 를 최대 성능으로.
+  - PC 의 ⚙ 기능은 원격 조작 연결이 있을 때만 바꾸고, 연결이 모두 끝나면(5초 뒤) · 끄면 · **설정 › 실험실 › 모두 되돌리기** · 앱을 지울 때 되돌립니다. 앱이 강제로 끝났으면 다음에 켤 때 되돌립니다 (`RemoteNow.exe --revert-labs` 로 직접 되돌릴 수도 있음).
+  - Android — *원격 화면을 최고 주사율로* (이 앱 창에만).
+  - Android ⚙ — *조작 중 Wi-Fi 저지연 모드* (원격 화면이 보이는 동안 Wi-Fi 저지연 잠금).
+  - Android ⚙ — *조작 중 시스템 애니메이션 끄기*: 원격 화면이 보이는 동안 window_animation_scale · transition_animation_scale · animator_duration_scale 을 0 으로 (PC 에서 adb 로 WRITE_SECURE_SETTINGS 권한을 한 번 줘야 함 · 방법과 명령 복사를 앱이 안내). 실험실 창에 **모두 되돌리기** 버튼.
+
+---
+
+- 🧪 **Labs, round 2** (all off by default). ⚙ marks features that change system settings for a while: turning one on shows what it changes, possible problems and how to undo it, and you must press 'I understand, turn it on'. The previous values are saved first and put back exactly.
+  - PC — *Keep this PC awake during remote sessions* (a power request only; no system value changes).
+  - PC ⚙ — *Turn off Windows animations during remote sessions*: minimize/maximize, in-window, menu, combo box and tooltip animations, menu selection fade and smooth list scrolling (SystemParametersInfo, current sign-in session only). Less of the screen changes, so it lags less and uses less data.
+  - PC ⚙ — *Turn off Wi-Fi power saving during remote sessions*: the active power plan's 'Wireless Adapter Settings › Power Saving Mode' (plugged in and on battery) set to Maximum performance.
+  - PC ⚙ features change settings only while a device is controlling the PC and restore them when all sessions end (after 5 seconds), when turned off, with **Settings › Labs › Revert all**, or on uninstall. If the app was killed, they are restored on its next start (or run `RemoteNow.exe --revert-labs`).
+  - Android — *Remote screen at the highest refresh rate* (this app's window only).
+  - Android ⚙ — *Wi-Fi low-latency mode while controlling* (a Wi-Fi low-latency lock while the remote screen is shown).
+  - Android ⚙ — *Turn off system animations while controlling*: window_animation_scale, transition_animation_scale and animator_duration_scale set to 0 while the remote screen is shown (needs the WRITE_SECURE_SETTINGS permission granted once from a PC with adb; the app shows how and copies the command). A **Revert all** button in the Labs dialog.
+
 ## 1.1.0 (2026-12-18)
 - **PC 전원 메뉴**: 원격 화면의 '전원' 에서 PC 잠그기 · 로그아웃 · 절전 · 다시 시작 · 끄기 (누를 때마다 한 번 더 확인).
 - **PC 에서 파일 받기**: PC 탐색기에서 파일을 복사(Ctrl+C)하고 기기에서 '파일 받기' 를 누르면 목록이 뜨고 하나씩 받습니다. 받기 주소는 파일마다 추측할 수 없는 일회성 주소(10분). Android 앱은 PC 인증서 지문을 확인하며 다운로드/RemoteNow 에 저장.

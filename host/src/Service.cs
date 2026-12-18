@@ -14,6 +14,9 @@ public sealed class Status
     public string Fingerprint { get; set; } public string Mode { get; set; } public string Error { get; set; } public string Ffmpeg { get; set; }
     public string Encoder { get; set; } public string Version { get; set; }
     public Dictionary<string, bool> Labs { get; set; } = new();
+    /// <summary>실험실 튜닝 마지막 오류 · 지금 바뀌어 있는 튜닝</summary>
+    public string LabError { get; set; }
+    public List<string> LabActive { get; set; } = new();
     public List<Addr> Addresses { get; set; } = new(); public List<Dev> Devices { get; set; } = new(); public List<Sess> Sessions { get; set; } = new();
     public sealed class Addr { public string Ip { get; set; } public string Kind { get; set; } public string Name { get; set; } }
     public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } }
@@ -26,6 +29,7 @@ public interface ICore
     Status GetStatus();
     void NewPin(); void Forget(string id); void Kick(string id); void SetName(string name); void SetQuality(int maxW, int fps, int kbps);
     void SetLab(string key, bool on);
+    void RevertLabs();
     event Action Changed;
 }
 
@@ -77,6 +81,7 @@ public static class PipeHost
                         case "name": core.SetName((string)n["name"]); break;
                         case "quality": core.SetQuality((int?)n["w"] ?? 1920, (int?)n["fps"] ?? 60, (int?)n["kbps"] ?? 12000); break;
                         case "lab": core.SetLab((string)n["key"], (bool?)n["on"] ?? false); break;
+                        case "labrevert": core.RevertLabs(); break;
                     }
                     w.WriteLine(JsonSerializer.Serialize(core.GetStatus()));
                 }
@@ -133,6 +138,7 @@ public sealed class PipeCore : ICore
     public void SetName(string name) => Ask(new { op = "name", name });
     public void SetQuality(int w, int fps, int kbps) => Ask(new { op = "quality", w, fps, kbps });
     public void SetLab(string key, bool on) => Ask(new { op = "lab", key, on });
+    public void RevertLabs() => Ask(new { op = "labrevert" });
 }
 
 /// <summary>SYSTEM 에이전트 (서비스가 사용자 세션에 띄움)</summary>
@@ -312,6 +318,7 @@ public static class ServiceSetup
             }
             BootTask.StopRunning();
             BootTask.Delete();
+            LabTweaks.RevertDir(Program.ServiceDir);   // 에이전트가 바꿔 둔 실험실 값이 남아 있으면 원래대로
             var svcCfg = Path.Combine(Program.ServiceDir, "config.json");
             if (File.Exists(svcCfg))
             {

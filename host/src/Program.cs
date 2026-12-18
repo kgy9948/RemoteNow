@@ -56,6 +56,13 @@ public static class Program
             if (args.Contains("--uninstall-boottask")) return ServiceSetup.Uninstall() ? 0 : 1;
             if (args.Contains("--install-service")) return ServiceSetup.Install(args) ? 0 : 1;
             if (args.Contains("--uninstall-service")) return ServiceSetup.Uninstall() ? 0 : 1;
+            // 앱 제거(설치 프로그램의 cleanup.exec) · 문제가 생겼을 때: 실험실이 바꿔 둔 시스템 값을 원래대로
+            if (args.Contains("--revert-labs"))
+            {
+                LabTweaks.RevertDir(Config.Dir);
+                if (Native.IsAdmin) LabTweaks.RevertDir(ServiceDir);
+                return 0;
+            }
             if (args.Contains("--create-task")) return Native.IsAdmin && Startup.CreateTask() ? 0 : 1;
             if (args.Contains("--delete-task")) { if (Native.IsAdmin) Startup.DeleteTask(); return 0; }
         }
@@ -138,12 +145,16 @@ public sealed class Core : ICore
     {
         Cfg = cfg; Auth = new Auth(cfg); Stream = new Streamer(cfg); Server = new Server(cfg, Auth, Stream);
         Auth.Changed += () => Changed?.Invoke();
-        Server.SessionsChanged += () => Changed?.Invoke();
+        Server.SessionsChanged += () => { Changed?.Invoke(); SyncLabs(); };
+        Tweaks = new LabTweaks(Config.Dir);
     }
+    public readonly LabTweaks Tweaks;
     public event Action Changed;
 
     public void Start()
     {
+        // 앱이 강제로 끝나 되돌리지 못한 실험실 튜닝이 있으면 원래대로 (아직 연결이 없으므로)
+        if (Tweaks.Active().Length > 0) { Log.Write("실험실: 지난번에 되돌리지 못한 값을 되돌림"); Tweaks.RevertAll(); }
         try { Server.StartAsync().GetAwaiter().GetResult(); }
         catch (Exception ex) { Log.Write($"서버를 열지 못함 (포트 {Cfg.Port}): {ex.Message}"); ServerError = ex.Message; }
         if (!Program.Loopback)
@@ -153,7 +164,7 @@ public sealed class Core : ICore
         }
         Task.Run(() => Stream.Available);   // 인코더 미리 확인
     }
-    public void Stop() { Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); }
+    public void Stop() { Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
     public string ServerError;
 
     public Status GetStatus() => new()
@@ -163,20 +174,60 @@ public sealed class Core : ICore
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
         Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
-        Version = Program.Version, Labs = new(Cfg.Labs ?? new())
+        Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList()
     };
     public void NewPin() => Auth.NewPin();
     public void Forget(string id) => Auth.Forget(id);
     public void Kick(string id) => Server.Kick(id);
     public void SetName(string name) { if (!string.IsNullOrWhiteSpace(name)) { Cfg.HostName = name.Trim(); Cfg.Save(); Changed?.Invoke(); } }
     public void SetQuality(int maxW, int fps, int kbps) { Cfg.MaxWidth = maxW; Cfg.Fps = fps; Cfg.Kbps = kbps; Cfg.Save(); }
-    public static readonly string[] LabKeys = { "lab.lockOnDisconnect", "lab.idleFrames" };
+    public static readonly string[] LabKeys = { "lab.lockOnDisconnect", "lab.idleFrames", "lab.keepAwake", "lab.lightVisuals", "lab.wifiPerf" };
     public void SetLab(string key, bool on)
     {
         if (!LabKeys.Contains(key)) return;
         Cfg.Labs = new Dictionary<string, bool>(Cfg.Labs ?? new()) { [key] = on };
         Cfg.Save();
         Log.Write($"실험실 {key} = {(on ? "켬" : "끔")}");
+        if (!on || Server.Sessions.Values.Any(s => s.Kind == "input")) ApplyLabs();   // 끄면 바로 되돌림 · 연결 중에 켜면 바로 적용
+        Changed?.Invoke();
+    }
+
+    /// <summary>실험실 › 모두 되돌리기: 실험 기능을 전부 끄고, 바꿔 둔 시스템 값을 원래대로</summary>
+    public void RevertLabs()
+    {
+        Cfg.Labs = new Dictionary<string, bool>();
+        Cfg.Save();
+        Interlocked.Increment(ref _labGen);
+        lock (_labGate) { KeepAwake.Set(false); LabError = Tweaks.RevertAll() ? null : Tweaks.LastError; }
+        Log.Write("실험실: 모두 되돌림");
+        Changed?.Invoke();
+    }
+
+    // ── 실험실 튜닝: 원격 조작 연결이 있을 때만. 연결이 모두 끝나면 5초 뒤 되돌림 (잠깐 끊겼다 다시 붙는 경우는 그대로) ──
+    readonly object _labGate = new();
+    int _labGen;
+    public string LabError;
+    void SyncLabs()
+    {
+        int gen = Interlocked.Increment(ref _labGen);
+        bool active = Server.Sessions.Values.Any(s => s.Kind == "input");
+        Task.Run(async () =>
+        {
+            if (!active) await Task.Delay(5000);
+            if (gen == Volatile.Read(ref _labGen)) ApplyLabs();
+        });
+    }
+    void ApplyLabs()
+    {
+        lock (_labGate)
+        {
+            bool active = Server.Sessions.Values.Any(s => s.Kind == "input");
+            KeepAwake.Set(active && Cfg.Lab("lab.keepAwake"));
+            string err = null;
+            foreach (var k in LabTweaks.SystemKeys)
+                if (!Tweaks.Set(k, active && Cfg.Lab(k))) err = Tweaks.LastError;
+            LabError = err;
+        }
         Changed?.Invoke();
     }
 }
