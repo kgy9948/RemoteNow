@@ -91,3 +91,20 @@ WebView2 런타임이 필요합니다 (Windows 11 에는 기본으로 있음): 	
 {0} 에 처음 연결합니다.\n\n인증서 지문: {1}\n\n그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같으면 '예' 를 누르세요.	First connection to {0}.\n\nCertificate fingerprint: {1}\n\nPress 'Yes' if it matches the fingerprint on that PC's RemoteNow home screen.
 서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인).	The service is {0}, this app is {1}. Update the service to this version (UAC prompt).
 서비스 업데이트	Update service
+실험실	Labs
+실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.	Experimental features may be unstable, change or disappear without notice. Turn them off if something goes wrong.
+원격 연결이 끝나면 PC 잠그기	Lock this PC when remote sessions end
+모든 기기의 연결이 끝나고 5초 안에 다시 붙지 않으면 이 PC 를 잠급니다 (PC 에서 직접 끊은 경우는 빼고).	When every device has disconnected and none reconnects within 5 seconds, this PC locks (not when you disconnect them from this PC).
+켜면 원격 연결이 끝날 때마다 이 PC 가 잠깁니다. 이 PC 앞에 있는 사람도 다시 로그인해야 합니다. 켤까요?	When on, this PC locks every time a remote session ends, and anyone at this PC has to sign in again. Turn it on?
+화면이 그대로면 프레임 보내지 않기	Skip frames while the screen is still
+화면이 바뀔 때만 프레임을 보내 데이터 · 전력을 아낍니다. 일부 기기에서 마지막 변화가 늦게 보일 수 있습니다. 새 연결부터 적용.	Sends frames only when the screen changes, saving data and power. On some devices the last change may show late. Applies to new connections.
+깨우기	Wake
+깨우기 신호 보냄	Wake signal sent
+보내지 못함	Could not send
+'깨우기' 는 꺼져 있거나 절전 중인 PC 를 Wake-on-LAN 으로 켭니다 (같은 네트워크 · PC 의 BIOS 와 네트워크 어댑터에서 Wake-on-LAN 이 켜져 있어야 함). 한 번 연결한 PC 에만 보입니다.	'Wake' turns on a PC that is off or asleep with Wake-on-LAN (same network; Wake-on-LAN must be enabled in that PC's BIOS and network adapter). Shown only for PCs you have connected to once.
+관리자 + 작업 스케줄러 (부팅 시 · 잠금 화면부터)	Administrator + Task Scheduler (at boot, from the lock screen)
+작업 스케줄러에 '컴퓨터를 시작할 때 · SYSTEM' 작업으로 등록. Windows 가 켜지면 로그인 전 잠금 화면부터 자동 실행되어 연결 · 조작됩니다 (서비스 대신 작업 스케줄러를 쓰고 싶을 때).	Registers an 'At startup · SYSTEM' task in Task Scheduler. RemoteNow starts with Windows, from the lock screen before sign-in, so you can connect and control it (if you prefer Task Scheduler to a service).
+문의 · 후원	Contact · Support
+버그 리포트	Bug report
+이메일	Email
+후원	Donate

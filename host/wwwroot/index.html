@@ -53,6 +53,10 @@
         <button id="audioBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg><b data-t="소리">소리</b></button>
         <button id="clipBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H5v17h14V4h-3m-8-2h8v5H8zm1 10h6m-6 4h6"/></svg><b data-t="클립보드">클립보드</b></button>
         <button id="fileBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h10l5 5v12H4zm10 0v5h5m-7 9v-6m-3 3 3-3 3 3"/></svg><b data-t="파일 보내기">파일 보내기</b></button>
+        <button id="getFileBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h10l5 5v12H4zm10 0v5h5m-7 3v6m-3-3 3 3 3-3"/></svg><b data-t="파일 받기">파일 받기</b></button>
+        <button id="shotBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4zm8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><b data-t="스크린샷">스크린샷</b></button>
+        <button id="viewOnlyBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><b data-t="보기 전용">보기 전용</b></button>
+        <button id="powerBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M7 6a8 8 0 1 0 10 0"/></svg><b data-t="전원">전원</b></button>
         <button id="lockBtn" class="pc-only"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10h12v11H6zm2 0V6a4 4 0 0 1 8 0v4m-4 4v3"/></svg><b data-t="마우스 잠금">마우스 잠금</b></button>
         <button id="fullBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6m0 6v6h-6M3 15v6h6"/></svg><b data-t="전체 화면">전체 화면</b></button>
         <button id="setBtn"><svg class="rn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-8 3v4"/></svg><b data-t="설정">설정</b></button>
@@ -110,6 +114,10 @@
     <label class="opt"><span data-t="앱 키보드 크기">앱 키보드 크기</span><input id="kbScale" type="range" min="0.7" max="1.4" step="0.05"></label>
     <label class="opt"><span data-t="화면 깜빡임이 있으면: 소프트웨어 디코딩">화면 깜빡임이 있으면: 소프트웨어 디코딩</span><input id="swDecode" type="checkbox"></label>
     <div class="row"><button id="barReset" data-t="메뉴 위치 처음으로">메뉴 위치 처음으로</button></div>
+    <h3 class="labs-h">🧪 <span data-t="실험실">실험실</span></h3>
+    <p class="labs-warn" data-t="실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.">실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.</p>
+    <label class="opt lab"><span><b>🧪 <span data-t="자동 화질">자동 화질</span></b><small data-t="화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.">화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.</small></span><input id="labAutoQ" type="checkbox"></label>
+    <label class="opt lab"><span><b>🧪 <span data-t="PC 클립보드 자동으로 받기">PC 클립보드 자동으로 받기</span></b><small data-t="PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.">PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.</small></span><input id="labClip" type="checkbox"></label>
     <div class="row"><button id="forgetBtn" data-t="이 기기 페어링 지우기">이 기기 페어링 지우기</button><button id="setClose" class="primary" data-t="닫기">닫기</button></div>
     <p class="hint" id="about"></p>
   </div>
@@ -119,6 +127,25 @@
     <textarea id="clipText" rows="5" data-t-ph="여기에 쓴 글을 PC 클립보드로 보내거나, PC 클립보드 내용을 가져옵니다."></textarea>
     <div class="row"><button id="clipSend" class="primary" data-t="PC 로 보내기">PC 로 보내기</button><button id="clipGet" data-t="PC 에서 가져오기">PC 에서 가져오기</button><button id="clipType" data-t="입력하기 (타이핑)">입력하기 (타이핑)</button><button id="clipClose" data-t="닫기">닫기</button></div>
   </div>
+
+  <div id="power" class="panel" hidden>
+    <h3 data-t="PC 전원">PC 전원</h3>
+    <div class="row">
+      <button data-power="lock" data-t="잠그기">잠그기</button><button data-power="signout" data-t="로그아웃">로그아웃</button><button data-power="sleep" data-t="절전">절전</button>
+      <button data-power="restart" class="warn" data-t="다시 시작">다시 시작</button><button data-power="shutdown" class="warn" data-t="끄기">끄기</button><button id="powerClose" data-t="닫기">닫기</button>
+    </div>
+    <p class="hint" data-t="끄거나 절전한 PC 는 앱의 PC 목록에서 '깨우기' 로 켤 수 있습니다 (Wake-on-LAN 을 지원하는 PC · 같은 네트워크).">끄거나 절전한 PC 는 앱의 PC 목록에서 '깨우기' 로 켤 수 있습니다 (Wake-on-LAN 을 지원하는 PC · 같은 네트워크).</p>
+  </div>
+
+  <div id="files" class="panel" hidden>
+    <h3 data-t="PC 에서 파일 받기">PC 에서 파일 받기</h3>
+    <p class="hint" data-t="PC 에서 받을 파일을 탐색기에서 복사(Ctrl+C)한 뒤 '새로 고침' 을 누르세요.">PC 에서 받을 파일을 탐색기에서 복사(Ctrl+C)한 뒤 '새로 고침' 을 누르세요.</p>
+    <div id="fileList"></div>
+    <div class="row"><button id="filesRefresh" class="primary" data-t="새로 고침">새로 고침</button><button id="filesClose" data-t="닫기">닫기</button></div>
+  </div>
+
+  <div id="ask" hidden><div class="card"><p id="askText"></p><div class="row"><button id="askNo" data-t="취소">취소</button><button id="askYes" class="primary" data-t="확인">확인</button></div></div></div>
+  <div id="viewOnlyBadge" hidden data-t="보기 전용">보기 전용</div>
 
   <input id="fileIn" type="file" multiple hidden>
   <div id="toast" hidden></div>

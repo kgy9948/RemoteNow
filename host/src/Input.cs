@@ -76,7 +76,15 @@ public static class Input
                 break;
             }
             case "release": Post(ReleaseAll); break;
+            case "power": { string a = (string)n["a"] ?? ""; if (a is "lock" or "signout" or "restart" or "shutdown" or "sleep") Post(() => Power.Do(a)); break; }
         }
+    }
+
+    /// <summary>입력 스레드(지금 입력 데스크톱에 붙음)에서 PC 잠그기 (실험실: 연결이 끝나면 잠그기)</summary>
+    public static void LockPc()
+    {
+        if (Program.DryInput) { try { File.AppendAllText(Path.Combine(Config.Dir, "dry-input.log"), "{\"t\":\"lock-on-disconnect\"}" + Environment.NewLine); } catch { } return; }
+        Post(Power.Lock);
     }
 
     static Rectangle Mon(JsonNode n) => Screens.Rect((int?)n["mon"] ?? -1);

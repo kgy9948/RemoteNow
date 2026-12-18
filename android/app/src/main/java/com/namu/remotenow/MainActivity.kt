@@ -14,11 +14,13 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.concurrent.thread
 
 /** PC 목록 · 찾기 · 주소 추가. PC 를 누르면 원격 화면(ViewerActivity) */
@@ -58,11 +60,31 @@ class MainActivity : Activity() {
         root.addView(text(getString(R.string.saved), 16f, bold = true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
+        root.addView(text(getString(R.string.long_hint), 12f, sub).apply { setPadding(0, dp(2), 0, 0) })
+        root.addView(text("🧪 " + getString(R.string.labs), 14f, accent).apply { setPadding(0, dp(22), 0, 0); setOnClickListener { labs() } })
+        // 앱 업데이트: 직접 확인 · 하루 한 번 자동 확인 (켜기/끄기)
+        root.addView(text(getString(R.string.upd_check, Updater.current(this)), 14f, accent).apply { setPadding(0, dp(18), 0, 0); setOnClickListener { checkUpdate() } })
+        root.addView(CheckBox(this).apply {
+            text = getString(R.string.upd_auto); setTextColor(sub); isChecked = Updater.auto(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Updater.setAuto(this@MainActivity, on) }
+        })
         root.addView(text(getString(R.string.ai_note), 12f, sub).apply { setPadding(0, dp(28), 0, dp(6)) })
         root.addView(text(getString(R.string.get_host), 13f, accent).apply {
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kgy9948.github.io/RemoteNow/"))) }
         })
         setContentView(ScrollView(this).apply { addView(root); isFillViewport = true })
+        Updater.autoCheck(this)
+    }
+
+    private fun checkUpdate() {
+        Toast.makeText(this, R.string.upd_checking, Toast.LENGTH_SHORT).show()
+        Updater.check(this) { r, err ->
+            when {
+                r != null -> Updater.offer(this, r, false)
+                err != null -> Toast.makeText(this, getString(R.string.upd_failed, err), Toast.LENGTH_LONG).show()
+                else -> Toast.makeText(this, getString(R.string.upd_latest, Updater.current(this)), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -71,7 +93,7 @@ class MainActivity : Activity() {
         list.removeAllViews()
         val hosts = Hosts.load(this)
         if (hosts.isEmpty()) list.addView(text(getString(R.string.none_saved), 14f, sub))
-        hosts.forEach { h -> list.addView(row(h.name.ifBlank { h.addr }, h.addr, { open(h) }, { remove(h) })) }
+        hosts.forEach { h -> list.addView(row(h.name.ifBlank { h.addr }, h.addr + if (h.mac.isNotBlank()) " · " + getString(R.string.wake_ok) else "", { open(h) }, { options(h) })) }
     }
 
     private fun row(title: String, detail: String, onClick: () -> Unit, onLong: (() -> Unit)?): View {
@@ -86,6 +108,36 @@ class MainActivity : Activity() {
     }
 
     private fun open(h: Host) = startActivity(Intent(this, ViewerActivity::class.java).putExtra("addr", h.addr).putExtra("name", h.name))
+
+    /** PC 길게 누르기: 깨우기 (Wake-on-LAN, 한 번 연결해서 MAC 을 알고 있을 때) · 지우기 */
+    private fun options(h: Host) {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        if (h.mac.isNotBlank()) items.add(getString(R.string.wake) to { wake(h) })
+        items.add(getString(R.string.remove) to { remove(h) })
+        AlertDialog.Builder(this).setTitle(h.name.ifBlank { h.addr })
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun wake(h: Host) = thread {
+        val n = try { Hosts.wake(h.mac, h.addr) } catch (_: Exception) { 0 }
+        runOnUiThread { Toast.makeText(this, if (n > 0) getString(R.string.wake_sent, h.name.ifBlank { h.addr }) else getString(R.string.wake_fail), Toast.LENGTH_LONG).show() }
+    }
+
+    /** 🧪 실험실: 기본 꺼짐, 맨 위에 경고 */
+    private fun labs() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(10), dp(22), 0) }
+        box.addView(text(getString(R.string.labs_warn), 13f, Color.rgb(255, 180, 60)).apply { setPadding(0, 0, 0, dp(10)) })
+        listOf(Triple("lab.volumeKeys", R.string.lab_volume, R.string.lab_volume_desc)).forEach { (key, title, desc) ->
+            box.addView(CheckBox(this).apply {
+                text = "🧪 " + getString(title); isChecked = Hosts.lab(this@MainActivity, key)
+                setOnCheckedChangeListener { _, on -> Hosts.setLab(this@MainActivity, key, on) }
+            })
+            box.addView(text(getString(desc), 13f, sub).apply { setPadding(dp(32), 0, 0, dp(8)) })
+        }
+        AlertDialog.Builder(this).setTitle("🧪 " + getString(R.string.labs)).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.close, null).show()
+    }
 
     private fun remove(h: Host) {
         AlertDialog.Builder(this).setMessage(getString(R.string.remove_q, h.name.ifBlank { h.addr }))

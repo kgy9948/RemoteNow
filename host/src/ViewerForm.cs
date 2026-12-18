@@ -57,6 +57,12 @@ public sealed class ViewerForm : Form
                 if (t.Length == 0) c.HostTokens.Remove(_fp.ToUpperInvariant()); else c.HostTokens[_fp.ToUpperInvariant()] = t;
                 c.Save();
             }
+            else if (m != null && m.StartsWith("mac:"))   // 깨우기(Wake-on-LAN)용 MAC (그 PC 가 연결 때 알려 줌)
+            {
+                var macs = m[4..];
+                var c = Config.Load();
+                if (macs.Length > 0 && macs.Length < 200 && (!c.HostMacs.TryGetValue(_addr, out var old) || old != macs)) { c.HostMacs[_addr] = macs; c.Save(); }
+            }
             else if (m == "close") Close();
         };
         w.NewWindowRequested += (s, e) => { e.Handled = true; try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { } };

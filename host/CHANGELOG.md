@@ -1,5 +1,26 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.1.0 (2026-12-18)
+- **PC 전원 메뉴**: 원격 화면의 '전원' 에서 PC 잠그기 · 로그아웃 · 절전 · 다시 시작 · 끄기 (누를 때마다 한 번 더 확인).
+- **PC 에서 파일 받기**: PC 탐색기에서 파일을 복사(Ctrl+C)하고 기기에서 '파일 받기' 를 누르면 목록이 뜨고 하나씩 받습니다. 받기 주소는 파일마다 추측할 수 없는 일회성 주소(10분). Android 앱은 PC 인증서 지문을 확인하며 다운로드/RemoteNow 에 저장.
+- **깨우기 (Wake-on-LAN)**: 한 번 연결한 PC 는 MAC 주소를 기억해, 꺼져 있거나 절전 중일 때 Android 앱(PC 길게 누르기)과 Windows 클라이언트(다른 PC 조작 › 저장된 PC)에서 켤 수 있습니다.
+- **스크린샷**: 지금 원격 화면을 원본 해상도 PNG 로 저장 (Android 앱은 사진/RemoteNow, 브라우저 · Windows 클라이언트는 다운로드).
+- **보기 전용**: 켜면 화면만 보고 마우스 · 키보드 · 터치는 PC 로 보내지 않습니다 (화면 왼쪽 위에 표시).
+- **Android 앱 자체 업데이트**: 앱이 GitHub 릴리스에서 새 버전을 확인해(하루 한 번 자동, 끌 수 있음 · '업데이트 확인' 으로 직접) 변경 내용을 보여 주고, APK 를 받으며 진행률 · 크기를 확인한 뒤 설치 프로그램에 넘깁니다.
+- 🧪 **실험실** (모두 기본 꺼짐, 불안정할 수 있음): 원격 화면 설정 — *자동 화질* (화면이 밀리거나 응답이 느리면 화질을 낮추고 안정되면 올림), *PC 클립보드 자동으로 받기*. PC 설정 — *원격 연결이 끝나면 PC 잠그기* (켤 때 확인), *화면이 그대로면 프레임 보내지 않기*. Android 앱 — *볼륨 키로 클릭* (올림 = 왼쪽, 내림 = 오른쪽, 누르고 있으면 끌기).
+- Android 앱에서 확인 창(페어링 지우기 등)이 뜨지 않던 문제 수정, 빠져 있던 영어 문구 보충.
+
+---
+
+- **PC power menu**: lock, sign out, sleep, restart or shut down the PC from 'Power' in the remote screen (each asks once more).
+- **Get files from the PC**: copy files in File Explorer on the PC (Ctrl+C), tap 'Get files' on the device and download them one by one. Each file gets an unguessable one-time link (10 minutes). The Android app checks the PC's certificate fingerprint and saves to Download/RemoteNow.
+- **Wake-on-LAN**: PCs you have connected to once remember their MAC address, so you can wake a PC that is off or asleep from the Android app (long-press the PC) or the Windows client (Other PCs › Saved PCs).
+- **Screenshot**: save the remote screen as a full-resolution PNG (Android app: Pictures/RemoteNow; browser and Windows client: downloads).
+- **View only**: watch without sending mouse, keyboard or touch input to the PC (shown at the top left).
+- **Android app self-update**: the app checks GitHub releases for a new version (automatically once a day, can be turned off, or with 'Check for updates'), shows the notes, downloads the APK with progress and a size check, and hands it to the package installer.
+- 🧪 **Labs** (all off by default, may be unstable): remote screen settings — *Auto quality* (lowers quality when the screen lags or the connection is slow, raises it when stable) and *Receive the PC clipboard automatically*. PC settings — *Lock this PC when remote sessions end* (asks before turning on) and *Skip frames while the screen is still*. Android app — *Volume keys click* (up = left, down = right, hold to drag).
+- Fix confirmation dialogs (such as forgetting the pairing) not appearing in the Android app; fill in missing English text.
+
 ## 1.0.6 (2026-12-18)
 - 휴대폰에서 원격 제어할 때 메뉴 · 패널이 노치(카메라 구멍)나 시스템 바 밑으로 들어가 누를 수 없던 문제 수정. 메뉴 손잡이 · 펼친 메뉴 · 특수 키 · 설정 패널 · 앱 키보드가 가로 · 세로 · 작은 화면에서도 늘 가려지지 않는 영역 안에 놓이고, 메뉴가 화면보다 길면 메뉴 안에서 스크롤됩니다.
 - Fix the menu and panels in the remote screen sliding under the notch (camera cutout) or system bars on phones, where they could not be tapped. The menu handle, open menu, special keys, settings and app keyboard now always stay in the unobstructed area in portrait, landscape and on small screens, and a menu taller than the screen scrolls inside itself.

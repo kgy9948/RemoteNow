@@ -40,6 +40,11 @@ public sealed class Config
     public Dictionary<string, string> KnownHosts { get; set; } = new();
     /// <summary>Windows 클라이언트의 페어링 토큰 (PC 인증서 지문 → 토큰). 주소가 달라도 같은 PC 면 그대로 씀</summary>
     public Dictionary<string, string> HostTokens { get; set; } = new();
+    /// <summary>Windows 클라이언트: 깨우기(Wake-on-LAN)용 PC MAC 주소 (주소 → "AA:BB:..,..")</summary>
+    public Dictionary<string, string> HostMacs { get; set; } = new();
+    /// <summary>실험실 기능 켜기/끄기 (키: lab.&lt;이름&gt;, 기본 꺼짐). 바꿀 때는 통째로 새 사전으로 (다른 스레드가 읽는 중이어도 안전)</summary>
+    public Dictionary<string, bool> Labs { get; set; } = new();
+    public bool Lab(string key) { var l = Labs; return l != null && l.TryGetValue(key, out var v) && v; }
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>
     public static string Dir = PortableDir() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteNow");
@@ -223,5 +228,30 @@ public static class NetAddrs
         }
         catch { }
         return list.OrderBy(x => x.Item2 == "vpn" ? 1 : 0).ToList();
+    }
+
+    /// <summary>깨우기(Wake-on-LAN)용: LAN 주소가 있는 실제 유선 · 무선 어댑터의 MAC (가상 · VPN 어댑터 빼고)</summary>
+    public static List<string> Macs()
+    {
+        var list = new List<string>();
+        try
+        {
+            string[] skip = { "virtual", "hyper-v", "vmware", "virtualbox", "tap-", "tailscale", "wireguard", "vpn", "bluetooth", "loopback", "wsl" };
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                if (ni.NetworkInterfaceType is not (System.Net.NetworkInformation.NetworkInterfaceType.Ethernet or System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211 or System.Net.NetworkInformation.NetworkInterfaceType.GigabitEthernet)) continue;
+                var d = (ni.Description + " " + ni.Name).ToLowerInvariant();
+                if (skip.Any(d.Contains)) continue;
+                bool lan = ni.GetIPProperties().UnicastAddresses.Any(ua => ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                    && !ua.Address.ToString().StartsWith("169.254.") && !ua.Address.ToString().StartsWith("100."));
+                var b = ni.GetPhysicalAddress().GetAddressBytes();
+                if (!lan || b.Length != 6 || b.All(x => x == 0)) continue;
+                var mac = string.Join(":", b.Select(x => x.ToString("X2")));
+                if (!list.Contains(mac)) list.Add(mac);
+            }
+        }
+        catch { }
+        return list;
     }
 }

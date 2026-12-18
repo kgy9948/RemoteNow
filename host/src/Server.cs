@@ -21,6 +21,7 @@ public sealed class Session
     public string Id = Guid.NewGuid().ToString("N")[..8];
     public string Device, Ip, Kind;
     public DateTime Since = DateTime.Now;
+    public bool Kicked;   // PC 쪽에서 끊음 (실험실 '연결이 끝나면 잠그기' 에서 뺌)
     public CancellationTokenSource Cts = new();
 }
 
@@ -67,13 +68,15 @@ public sealed class Server
             return token == null ? Results.Json(new { error = err }, statusCode: 403) : Results.Json(new { token, name = _cfg.HostName });
         });
         _app.MapPost("/api/upload", (Delegate)Upload);
+        _app.MapGet("/api/download/{id}/{name}", (string id, string name) => Download(id));
         _app.Map("/ws", Ws);
         _app.MapGet("/{**path}", (string path) => Static(path));
         await _app.StartAsync();
         Log.Write($"서버 시작: https://*:{_cfg.Port}");
     }
 
-    public async Task StopAsync() { try { if (_app != null) await _app.StopAsync(); } catch { } }
+    public async Task StopAsync() { _stopping = true; try { if (_app != null) await _app.StopAsync(); } catch { } }
+    volatile bool _stopping;
 
     // ── 웹 클라이언트 파일 (exe 에 들어 있음) ──
     static readonly Dictionary<string, string> Types = new()
@@ -119,6 +122,33 @@ public sealed class Server
     }
     public event Action<string, string> FileReceived;
 
+    // ── PC → 기기 파일 받기: PC 에서 복사(Ctrl+C)한 파일을 기기가 받는다. 목록을 줄 때 파일마다 추측할 수 없는 일회성 주소(10분)를 만든다 ──
+    readonly ConcurrentDictionary<string, (string path, DateTime exp)> _downloads = new();
+    object Offer(string device)
+    {
+        foreach (var kv in _downloads) if (kv.Value.exp < DateTime.Now) _downloads.TryRemove(kv.Key, out _);
+        var (files, dirs) = Clip.GetFiles();
+        var list = new List<object>();
+        foreach (var f in files.Take(50))
+        {
+            try
+            {
+                var fi = new FileInfo(f);
+                var id = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+                _downloads[id] = (fi.FullName, DateTime.Now.AddMinutes(10));
+                list.Add(new { url = $"/api/download/{id}/{Uri.EscapeDataString(fi.Name)}", name = fi.Name, size = fi.Length });
+            }
+            catch { }
+        }
+        if (list.Count > 0) Log.Write($"파일 내려보내기 준비: {list.Count}개 ({device})");
+        return new { t = "files", list, dirs };
+    }
+    IResult Download(string id)
+    {
+        if (string.IsNullOrEmpty(id) || !_downloads.TryGetValue(id, out var d) || d.exp < DateTime.Now || !File.Exists(d.path)) return Results.NotFound();
+        return Results.File(d.path, "application/octet-stream", Path.GetFileName(d.path), enableRangeProcessing: true);
+    }
+
     // ── WebSocket: 첫 메시지 {"token","kind":"video|input|audio", ...} ──
     async Task Ws(HttpContext ctx)
     {
@@ -143,7 +173,7 @@ public sealed class Server
         SessionsChanged?.Invoke();
         try
         {
-            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "auth", ok = true, name = _cfg.HostName, mode = Program.Mode, admin = Native.IsAdmin, system = Native.IsSystem }), WebSocketMessageType.Text, true, linked.Token);
+            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "auth", ok = true, name = _cfg.HostName, mode = Program.Mode, admin = Native.IsAdmin, system = Native.IsSystem, version = Program.Version, mac = kind == "input" ? NetAddrs.Macs() : null }), WebSocketMessageType.Text, true, linked.Token);
             if (kind != "input")   // 화면 · 소리는 보내기만 함 → 끊김(닫기 프레임)을 알아채려면 따로 읽어야 한다
                 _ = Task.Run(async () =>
                 {
@@ -156,7 +186,7 @@ public sealed class Server
             {
                 case "video": await _stream.Serve(ws, (int?)hello["mon"] ?? -1, (string)hello["q"], linked.Token); break;
                 case "audio": await _audio.Serve(ws, linked.Token); break;
-                default: await InputLoop(ws, linked.Token); break;
+                default: await InputLoop(ws, dev.Name, linked.Token); break;
             }
         }
         catch (OperationCanceledException) { }
@@ -165,7 +195,7 @@ public sealed class Server
         finally
         {
             Sessions.TryRemove(s.Id, out _);
-            if (kind == "input") { Input.Release(); Log.Write($"연결 끝: {dev.Name}"); }
+            if (kind == "input") { Input.Release(); Log.Write($"연결 끝: {dev.Name}"); if (!s.Kicked) MaybeLock(); }
             SessionsChanged?.Invoke();
             try
             {
@@ -176,9 +206,23 @@ public sealed class Server
         }
     }
 
-    async Task InputLoop(WebSocket ws, CancellationToken ct)
+    /// <summary>실험실: 원격 연결이 모두 끝나고 5초 동안 다시 붙지 않으면 PC 를 잠근다 (잠깐 끊겼다 다시 붙는 경우는 그대로)</summary>
+    void MaybeLock()
+    {
+        if (_stopping || !_cfg.Lab("lab.lockOnDisconnect")) return;
+        Task.Run(async () =>
+        {
+            await Task.Delay(5000);
+            if (_stopping || !_cfg.Lab("lab.lockOnDisconnect") || Sessions.Values.Any(x => x.Kind == "input")) return;
+            Log.Write("실험실: 원격 연결이 모두 끝나 PC 를 잠금");
+            Input.LockPc();
+        });
+    }
+
+    async Task InputLoop(WebSocket ws, string device, CancellationToken ct)
     {
         string lastDesk = null;
+        CancellationTokenSource clipWatch = null;
         using var deskTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
         var push = Task.Run(async () =>
         {
@@ -202,9 +246,34 @@ public sealed class Server
                 case "ping": await SendLocked(ws, new { t = "pong", c = (double?)n["c"] ?? 0 }, ct); break;
                 case "clip.set": Clip.Set((string)n["text"] ?? ""); break;
                 case "clip.get": await SendLocked(ws, new { t = "clip", text = Clip.Get() ?? "" }, ct); break;
+                case "files.get": await SendLocked(ws, Offer(device), ct); break;
+                case "clip.watch":   // 실험실: PC 클립보드가 바뀌면 기기로 보냄 (기기가 켰을 때만)
+                    clipWatch?.Cancel(); clipWatch = null;
+                    if ((bool?)n["on"] == true)
+                    {
+                        var cw = clipWatch = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        _ = Task.Run(async () =>
+                        {
+                            string last = Clip.Get();
+                            try
+                            {
+                                while (!cw.IsCancellationRequested)
+                                {
+                                    await Task.Delay(1500, cw.Token);
+                                    var now = Clip.Get();
+                                    if (now == null || now == last) continue;
+                                    last = now;
+                                    if (now.Length > 0 && now.Length <= 100_000) await SendLocked(ws, new { t = "clip", text = now, auto = true }, cw.Token);
+                                }
+                            }
+                            catch { }
+                        });
+                    }
+                    break;
                 default: Input.Handle(n); break;
             }
         }
+        clipWatch?.Cancel();
     }
 
     readonly SemaphoreSlim _sendGate = new(1, 1);
@@ -231,7 +300,7 @@ public sealed class Server
 
     public void Kick(string id = null)
     {
-        foreach (var s in Sessions.Values) if (id == null || s.Id == id) try { s.Cts.Cancel(); } catch { }
+        foreach (var s in Sessions.Values) if (id == null || s.Id == id) try { s.Kicked = true; s.Cts.Cancel(); } catch { }
     }
 }
 
@@ -247,6 +316,24 @@ public static class Clip
         t.Start();
     }
     public static void Set(string text) { if (text.Length > 0 && text.Length < 1_000_000) Q.Add(() => System.Windows.Forms.Clipboard.SetText(text)); }
+    /// <summary>PC 클립보드에 복사된 파일들 (탐색기에서 Ctrl+C). 폴더는 세기만 한다</summary>
+    public static (List<string> files, int dirs) GetFiles()
+    {
+        (List<string>, int) r = (new List<string>(), 0); using var done = new ManualResetEventSlim();
+        Q.Add(() =>
+        {
+            try
+            {
+                if (!System.Windows.Forms.Clipboard.ContainsFileDropList()) return;
+                var files = new List<string>(); int dirs = 0;
+                foreach (var p in System.Windows.Forms.Clipboard.GetFileDropList())
+                    if (File.Exists(p)) files.Add(p); else if (Directory.Exists(p)) dirs++;
+                r = (files, dirs);
+            }
+            finally { done.Set(); }
+        });
+        return done.Wait(3000) ? r : (new List<string>(), 0);
+    }
     public static string Get()
     {
         string r = null; using var done = new ManualResetEventSlim();

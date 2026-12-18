@@ -26,7 +26,21 @@ const EN = {
   '소리 켬':'Sound on','소리 끔':'Sound off','이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.':'Forget this pairing? You will need a PIN to connect again.',
   '↑ 작업 보기':'↑ Task view','↓ 바탕 화면':'↓ Desktop','← 뒤로':'← Back','→ 앞으로':'→ Forward','↓→ 창 전환':'↓→ Switch window','↑← 복사':'↑← Copy','↑→ 붙여넣기':'↑→ Paste','두 손가락 ↔ 탭 전환':'2 fingers ↔ switch tab','세 손가락 ↕ 볼륨':'3 fingers ↕ volume','누르고 끌기 = 커서 이동 · 탭 = 클릭':'drag = move cursor · tap = click',
   '에어 마우스를 쓰려면 기울기 센서 권한이 필요합니다':'The air mouse needs motion-sensor permission','기울기 센서가 없습니다':'No motion sensor',
-  '페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.':'The pairing was removed or expired. Enter a PIN again.'
+  '페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.':'The pairing was removed or expired. Enter a PIN again.',
+  '앱 키보드':'App keyboard','앱 키보드 (꾹 누르면 반복 · Shift · Ctrl 등은 한 번 = 다음 키에만, 꾹 = 고정)':'App keyboard (hold to repeat · Shift, Ctrl etc.: tap = next key only, hold = lock)','앱 키보드 불투명도':'App keyboard opacity','앱 키보드 크기':'App keyboard size',
+  '화면 깜빡임이 있으면: 소프트웨어 디코딩':'If the screen flickers: software decoding','메뉴 위치 처음으로':'Reset menu position','화면 깜빡임을 줄이려고 소프트웨어 디코딩으로 바꿨습니다':'Switched to software decoding to reduce flicker',
+  '파일 받기':'Get files','스크린샷':'Screenshot','보기 전용':'View only','전원':'Power','PC 전원':'PC power','잠그기':'Lock','로그아웃':'Sign out','절전':'Sleep','다시 시작':'Restart','끄기':'Shut down','취소':'Cancel','확인':'OK','새로 고침':'Refresh',
+  "끄거나 절전한 PC 는 앱의 PC 목록에서 '깨우기' 로 켤 수 있습니다 (Wake-on-LAN 을 지원하는 PC · 같은 네트워크).":"A PC that is shut down or asleep can be woken from the PC list in the app with 'Wake' (Wake-on-LAN capable PC, same network).",
+  'PC 에서 파일 받기':'Get files from the PC',"PC 에서 받을 파일을 탐색기에서 복사(Ctrl+C)한 뒤 '새로 고침' 을 누르세요.":"Copy the files on the PC in File Explorer (Ctrl+C), then tap 'Refresh'.",
+  'PC 클립보드에 복사한 파일이 없습니다.':'No files are copied on the PC.','폴더 {0}개는 받을 수 없어 뺐습니다 (파일만 됨).':'{0} folder(s) skipped (files only).','받기':'Get','받는 중: ':'Downloading: ',
+  '이 PC 를 잠글까요?':'Lock this PC?','이 PC 에서 로그아웃할까요? 저장하지 않은 작업은 사라질 수 있습니다.':'Sign out of this PC? Unsaved work may be lost.','이 PC 를 절전 모드로 바꿀까요? 연결이 끊깁니다.':'Put this PC to sleep? The connection will end.',
+  '이 PC 를 다시 시작할까요? 저장하지 않은 작업은 사라질 수 있습니다.':'Restart this PC? Unsaved work may be lost.','이 PC 를 끌까요? 저장하지 않은 작업은 사라질 수 있습니다. 다시 켜려면 Wake-on-LAN 이나 PC 앞의 전원 버튼이 필요합니다.':'Shut down this PC? Unsaved work may be lost. Turning it back on needs Wake-on-LAN or the power button.',
+  '보냄: 잠그기':'Sent: lock','보냄: 로그아웃':'Sent: sign out','보냄: 절전':'Sent: sleep','보냄: 다시 시작':'Sent: restart','보냄: 끄기':'Sent: shut down',
+  '보기 전용 켬 — 화면만 보고 조작은 PC 로 보내지 않습니다':'View only on — input is not sent to the PC','보기 전용 끔':'View only off','스크린샷을 저장했습니다':'Screenshot saved','스크린샷을 저장하지 못했습니다':'Could not save the screenshot',
+  '실험실':'Labs','실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.':'Experimental features may be unstable, change or disappear without notice. Turn them off if something goes wrong.',
+  '자동 화질':'Auto quality','화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.':'Lowers the quality when the screen lags or the connection is slow, and raises it again once stable.',
+  'PC 클립보드 자동으로 받기':'Receive the PC clipboard automatically','PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.':'Text you copy on the PC is copied to this device\'s clipboard too.',
+  'PC 클립보드를 받았습니다':'Got the PC clipboard','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.':'This PC does not support this. Update RemoteNow on the PC.'
 };
 const requestedLanguage = Q.get('lang');
 const LANG = requestedLanguage === 'ko' || requestedLanguage === 'en' ? requestedLanguage :
@@ -39,7 +53,7 @@ for (const el of document.querySelectorAll('[title]')) el.title = T(el.title);
 if (CLIENT === 'android') $('fullBtn').hidden = true;   // 앱이 이미 전체 화면
 
 // ── 설정 (이 기기) ──
-const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touchmouse' : 'touchmouse', tpClick: 'fingers', tpSpeed: 1.8, scrollDir: 'natural', longRight: true, airOn: false, airSpeed: 1, airInvert: false, zoomOn: true, q: '', mon: -1, kbOpacity: 0.85, kbScale: 1, swDecode: false, barX: null, barY: null },
+const S = Object.assign({ mode: matchMedia('(pointer: coarse)').matches ? 'touchmouse' : 'touchmouse', tpClick: 'fingers', tpSpeed: 1.8, scrollDir: 'natural', longRight: true, airOn: false, airSpeed: 1, airInvert: false, zoomOn: true, q: '', mon: -1, kbOpacity: 0.85, kbScale: 1, swDecode: false, barX: null, barY: null, viewOnly: false, 'lab.autoQuality': false, 'lab.clipSync': false },
   JSON.parse(localStorage.rn_set || '{}'));
 const save = () => localStorage.rn_set = JSON.stringify(S);
 let token = localStorage.rn_token || '';
@@ -58,8 +72,17 @@ const nativeGet = () => new Promise(res => {
   res('');
 });
 
+const isWin = () => CLIENT === 'win' && window.chrome && chrome.webview;
+// 깨우기(Wake-on-LAN): PC 가 알려 준 MAC 을 앱(Android · Windows 클라이언트)의 PC 목록에 저장
+const nativeMac = macs => { try { if (!macs || !macs.length) return; const s = macs.join(','); if (window.RNAndroid && RNAndroid.setMacs) RNAndroid.setMacs(s); else if (isWin()) chrome.webview.postMessage('mac:' + s); } catch { } };
 const toast = (msg, ms = 1800) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, ms); };
 const overlay = msg => { $('overlay').hidden = !msg; $('overlayText').textContent = msg || ''; };
+// 확인 창 (WebView 에서도 똑같이 보이게 페이지 안에 그림)
+const ask = msg => new Promise(res => {
+  $('askText').textContent = msg; $('ask').hidden = false;
+  const done = v => { $('ask').hidden = true; $('askYes').onclick = $('askNo').onclick = null; res(v); };
+  $('askYes').onclick = () => done(true); $('askNo').onclick = () => done(false);
+});
 const show = id => { for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== id; if (id === 'view') requestAnimationFrame(() => placeBar()); };
 
 // ── 페어링 ──
@@ -96,7 +119,7 @@ $('pairBtn').onclick = async () => {
 
 // ── 연결 ──
 const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-let ctl = null, vid = null, aud = null, info = null, desk = { name: 'Default', secure: false, reachable: true }, hostMode = 'normal', closing = false;
+let ctl = null, vid = null, aud = null, info = null, desk = { name: 'Default', secure: false, reachable: true }, hostMode = 'normal', hostVersion = '', closing = false;
 
 function open(kind, extra, onMsg, onClose) {
   const ws = new WebSocket(wsUrl());
@@ -106,7 +129,7 @@ function open(kind, extra, onMsg, onClose) {
     if (typeof e.data === 'string') {
       const m = JSON.parse(e.data);
       if (m.t === 'auth' && !m.ok) { ws.authFailed = true; return; }
-      if (m.t === 'auth') { hostMode = m.mode; return; }
+      if (m.t === 'auth') { hostMode = m.mode; hostVersion = m.version || ''; if (kind === 'input') { nativeMac(m.mac); if (S['lab.clipSync']) ws.send(JSON.stringify({ t: 'clip.watch', on: true })); } return; }
       onMsg(m, null);
     } else onMsg(null, e.data);
   };
@@ -129,7 +152,9 @@ function connectControl() {
   ctl = open('input', null, m => {
     if (m.t === 'pong') { stat.rtt = Math.round(performance.now() - m.c); }
     else if (m.t === 'desk') { desk = m; updateBanner(); }
+    else if (m.t === 'clip' && m.auto) gotClip(m.text);
     else if (m.t === 'clip') { $('clipText').value = m.text; $('clip').hidden = false; }
+    else if (m.t === 'files') showFiles(m);
   }, ws => {
     if (closing) return;
     if (ws.authFailed) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
@@ -137,19 +162,21 @@ function connectControl() {
     setTimeout(() => !closing && connectControl(), 1200);
   });
 }
-const send = o => { if (ctl && ctl.readyState === 1) ctl.send(JSON.stringify(o)); };
+// 보기 전용: 마우스 · 키보드 · 터치는 보내지 않는다 (화면 · 클립보드 · 파일 · 전원 메뉴는 그대로)
+const INPUT_T = new Set(['a', 'm', 'b', 's', 'k', 'kd', 'ku', 'txt', 'touch']);
+const send = o => { if (S.viewOnly && INPUT_T.has(o.t)) return; if (ctl && ctl.readyState === 1) ctl.send(JSON.stringify(o)); };
 setInterval(() => send({ t: 'ping', c: performance.now() }), 2000);
 
 // ── 화면 (WebCodecs) ──
 const canvas = $('screen');
 const g = canvas.getContext('2d', { alpha: false });
-let dec = null, needKey = true, ts = 0, codec = '';
-const stat = { frames: 0, bytes: 0, fps: 0, kbps: 0, rtt: 0 };
+let dec = null, needKey = true, ts = 0, codec = '', autoQ = '';
+const stat = { frames: 0, bytes: 0, fps: 0, kbps: 0, rtt: 0, drops: 0 };
 
 function connectVideo() {
   if (vid) { vid.onclose = null; try { vid.close(); } catch { } }
   needKey = true;
-  vid = open('video', { mon: S.mon, q: S.q }, (m, bin) => {
+  vid = open('video', { mon: S.mon, q: autoQ || S.q }, (m, bin) => {
     if (m) {
       if (m.t === 'info') { info = m; setupCanvas(); fillMonitors(); overlay(T('화면을 기다리는 중…')); }
       else if (m.t === 'desk') { needKey = true; }
@@ -184,7 +211,7 @@ function frame(d) {
     needKey = false;
   }
   if (!dec || dec.state !== 'configured') { needKey = true; return; }
-  if (dec.decodeQueueSize > 4 && !key) { needKey = true; return; }   // 밀리면 다음 키프레임까지 건너뜀 (지연이 쌓이지 않게)
+  if (dec.decodeQueueSize > 4 && !key) { needKey = true; stat.drops++; return; }   // 밀리면 다음 키프레임까지 건너뜀 (지연이 쌓이지 않게)
   try { dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: ts += 16667, data: d })); }
   catch (e) { needKey = true; }
 }
@@ -219,8 +246,26 @@ function makeDecoder(c) {
 }
 setInterval(() => {
   stat.fps = stat.frames; stat.kbps = Math.round(stat.bytes * 8 / 1000); stat.frames = 0; stat.bytes = 0;
-  $('stat').textContent = `${info ? info.w + '×' + info.h : ''} · ${stat.fps} fps · ${(stat.kbps / 1000).toFixed(1)} Mbps · ${stat.rtt} ms` + (info ? ' · ' + info.encoder : '');
+  $('stat').textContent = `${info ? info.w + '×' + info.h : ''} · ${stat.fps} fps · ${(stat.kbps / 1000).toFixed(1)} Mbps · ${stat.rtt} ms` + (info ? ' · ' + info.encoder : '') + (autoQ ? ' · auto ' + autoQ : '');
+  autoQuality(stat.drops); stat.drops = 0;
 }, 1000);
+
+// 🧪 실험실 · 자동 화질: 디코더가 밀려 프레임을 버리거나 응답(ping)이 느리면 한 단계 낮추고, 30초 동안 괜찮으면 한 단계 올림 (사용자가 고른 화질까지)
+const QS = ['low', 'mid', 'high', 'max'];
+const aq = { bad: 0, good: 0, last: 0 };
+function autoQuality(drops) {
+  if (!S['lab.autoQuality'] || !vid || vid.readyState !== 1 || !info) { aq.bad = aq.good = 0; return; }
+  const now = performance.now(); if (now - aq.last < 10000) return;
+  const ceil = QS.indexOf(S.q || 'high'), cur = QS.indexOf(autoQ || S.q || 'high');
+  if (drops > 0 || stat.rtt > 250) { aq.bad++; aq.good = 0; } else { aq.good++; aq.bad = Math.max(0, aq.bad - 1); }
+  let next = cur;
+  if (aq.bad >= 3 && cur > 0) next = cur - 1;
+  else if (aq.good >= 30 && cur < ceil) next = cur + 1;
+  if (next === cur) return;
+  autoQ = next === ceil ? '' : QS[next]; aq.bad = aq.good = 0; aq.last = now;
+  toast(T('자동 화질: ') + T({ low: '낮음 (데이터 절약)', mid: '보통', high: '높음', max: '최고 (원본)' }[QS[next]]));
+  connectVideo();
+}
 
 // ── 화면 배치 · 확대 ──
 const view = { s: 1, x: 0, y: 0 };   // 확대 배율 · 이동 (CSS px)
@@ -699,7 +744,7 @@ $('quitBtn').onclick = () => {
   else { show('pair'); startPair(''); }
 };
 $('qSel').value = S.q;
-$('qSel').onchange = () => { S.q = $('qSel').value; save(); connectVideo(); };
+$('qSel').onchange = () => { S.q = $('qSel').value; autoQ = ''; save(); connectVideo(); };
 function fillMonitors() {
   const sel = $('monSel'); if (!info) return;
   sel.innerHTML = info.monitors.map(m => `<option value="${m.i}">🖥 ${m.name} · ${m.w}×${m.h}${m.primary ? ' ★' : ''}</option>`).join('');
@@ -713,7 +758,7 @@ bindOpt('tpClick', 'tpClick'); bindOpt('tpSpeed', 'tpSpeed', Number); bindOpt('s
 bindOpt('kbOpacity', 'kbOpacity', Number); bindOpt('kbScale', 'kbScale', Number); bindOpt('swDecode', 'swDecode');
 $('setBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; $('about').textContent = 'RemoteNow · ' + location.host + ' · ' + ({ system: T('서비스 (SYSTEM)'), admin: T('관리자 권한') }[hostMode] || T('일반 권한: 관리자 권한 창은 조작되지 않습니다')); };
 $('setClose').onclick = () => $('settings').hidden = true;
-$('forgetBtn').onclick = () => { if (confirm(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(''); } };
+$('forgetBtn').onclick = async () => { if (await ask(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem('rn_token'); token = ''; nativeSet(''); teardown(); startPair(''); } };
 
 // 소리
 let actx = null, anode = null;
@@ -757,6 +802,89 @@ $('fileIn').onchange = async () => {
   }
   $('fileIn').value = '';
 };
+
+// ── 보기 전용 ──
+function applyViewOnly() { $('viewOnlyBtn').classList.toggle('on', !!S.viewOnly); $('viewOnlyBadge').hidden = !S.viewOnly; }
+$('viewOnlyBtn').onclick = () => {
+  S.viewOnly = !S.viewOnly; save(); applyViewOnly();
+  if (S.viewOnly) { send({ t: 'release' }); for (const vk of down) ctl && ctl.readyState === 1 && ctl.send(JSON.stringify({ t: 'ku', vk })); down.clear(); }
+  toast(T(S.viewOnly ? '보기 전용 켬 — 화면만 보고 조작은 PC 로 보내지 않습니다' : '보기 전용 끔'), 2500);
+};
+applyViewOnly();
+
+// ── 스크린샷: 지금 화면(원본 해상도)을 PNG 로. 앱은 사진/RemoteNow, 브라우저 · Windows 클라이언트는 다운로드 ──
+$('shotBtn').onclick = () => {
+  if (!canvas.width || !info) return;
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = `RemoteNow-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+  canvas.toBlob(b => {
+    if (!b) { toast(T('스크린샷을 저장하지 못했습니다')); return; }
+    if (window.RNAndroid && RNAndroid.saveImage) {
+      const r = new FileReader();
+      r.onload = () => toast(T(RNAndroid.saveImage(name, String(r.result).split(',')[1]) ? '스크린샷을 저장했습니다' : '스크린샷을 저장하지 못했습니다'));
+      r.readAsDataURL(b);
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(T('스크린샷을 저장했습니다'));
+    }
+  }, 'image/png');
+};
+
+// ── PC 에서 파일 받기: PC 에서 복사(Ctrl+C)한 파일 목록 → 하나씩 받기 ──
+const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+let filesAsked = 0;
+$('getFileBtn').onclick = () => { const p = $('files'); p.hidden = !p.hidden; $('getFileBtn').classList.toggle('on', !p.hidden); if (!p.hidden) $('filesRefresh').onclick(); };
+$('filesClose').onclick = () => $('getFileBtn').onclick();
+$('filesRefresh').onclick = () => {
+  $('fileList').textContent = '…'; filesAsked = performance.now(); send({ t: 'files.get' });
+  // 예전 버전 PC 는 답하지 않는다
+  setTimeout(() => { if (filesAsked && performance.now() - filesAsked > 2900) { $('fileList').textContent = T('이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.'); filesAsked = 0; } }, 3000);
+};
+function showFiles(m) {
+  filesAsked = 0;
+  const box = $('fileList'); box.innerHTML = '';
+  if (!m.list.length) box.textContent = T('PC 클립보드에 복사한 파일이 없습니다.');
+  for (const f of m.list) {
+    const row = document.createElement('div'); row.className = 'f';
+    const n = document.createElement('span'); n.textContent = f.name;
+    const s = document.createElement('small'); s.textContent = fmtSize(f.size);
+    const b = document.createElement('button'); b.textContent = T('받기'); b.className = 'primary';
+    b.onclick = () => getFile(f);
+    row.append(n, s, b); box.appendChild(row);
+  }
+  if (m.dirs) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = T('폴더 {0}개는 받을 수 없어 뺐습니다 (파일만 됨).').replace('{0}', m.dirs); box.appendChild(p); }
+}
+function getFile(f) {
+  toast(T('받는 중: ') + f.name, 3000);
+  if (window.RNAndroid && RNAndroid.download) { RNAndroid.download(f.url, f.name); return; }   // 앱이 PC 인증서를 확인하며 다운로드/RemoteNow 에 저장
+  const a = document.createElement('a'); a.href = f.url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+// ── PC 전원 ──
+const POWER_Q = { lock: '이 PC 를 잠글까요?', signout: '이 PC 에서 로그아웃할까요? 저장하지 않은 작업은 사라질 수 있습니다.', sleep: '이 PC 를 절전 모드로 바꿀까요? 연결이 끊깁니다.', restart: '이 PC 를 다시 시작할까요? 저장하지 않은 작업은 사라질 수 있습니다.', shutdown: '이 PC 를 끌까요? 저장하지 않은 작업은 사라질 수 있습니다. 다시 켜려면 Wake-on-LAN 이나 PC 앞의 전원 버튼이 필요합니다.' };
+const POWER_N = { lock: '잠그기', signout: '로그아웃', sleep: '절전', restart: '다시 시작', shutdown: '끄기' };
+$('powerBtn').onclick = () => { const p = $('power'); p.hidden = !p.hidden; $('powerBtn').classList.toggle('on', !p.hidden); };
+$('powerClose').onclick = () => $('powerBtn').onclick();
+for (const b of document.querySelectorAll('[data-power]')) b.onclick = async () => {
+  const a = b.dataset.power;
+  if (!await ask(T(POWER_Q[a]))) return;
+  send({ t: 'power', a }); toast(T('보냄: ' + POWER_N[a]), 2500);
+  $('power').hidden = true; $('powerBtn').classList.remove('on');
+};
+
+// ── 🧪 실험실 ──
+function gotClip(text) {
+  try {
+    if (window.RNAndroid && RNAndroid.setClip) RNAndroid.setClip(text);
+    else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => { });
+  } catch { }
+  $('clipText').value = text; toast(T('PC 클립보드를 받았습니다'));
+}
+const bindLab = (id, key, onChange) => { const el = $(id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; save(); onChange && onChange(el.checked); }; };
+bindLab('labAutoQ', 'lab.autoQuality', on => { if (!on && autoQ) { autoQ = ''; connectVideo(); } });
+bindLab('labClip', 'lab.clipSync', on => send({ t: 'clip.watch', on }));
+// 안드로이드 앱의 실험실 '볼륨 키로 클릭': 볼륨 올림 = 왼쪽, 내림 = 오른쪽 버튼 (누르고 있으면 끌기)
+window.rnLab = { volKey(b, isDown) { btn(b === 'right' ? 'right' : 'left', isDown ? 'down' : 'up'); if (isDown) vibrate(8); } };
 
 function teardown() {
   closing = true;

@@ -68,6 +68,15 @@ public static class Program
         if (Loopback && tp >= 0 && tp + 1 < args.Length) TestPin = args[tp + 1];
         DryInput = Loopback && args.Contains("--dry-input");
 
+        // 개발 시험용: --loopback --headless → 창 · 트레이 없이 서버만 (설치된 RemoteNow 와 부딪히지 않게 UI 뮤텍스도 쓰지 않음)
+        if (Loopback && args.Contains("--headless"))
+        {
+            var hc = new Core(Config.Load()); hc.Start();
+            Log.Write("headless 시험 서버");
+            Thread.Sleep(Timeout.Infinite);
+            return 0;
+        }
+
         int wait = Array.IndexOf(args, "--wait-pid");
         if (wait >= 0 && wait + 1 < args.Length && int.TryParse(args[wait + 1], out int pid))
             try { Process.GetProcessById(pid).WaitForExit(15000); } catch { }
@@ -154,13 +163,22 @@ public sealed class Core : ICore
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
         Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
-        Version = Program.Version
+        Version = Program.Version, Labs = new(Cfg.Labs ?? new())
     };
     public void NewPin() => Auth.NewPin();
     public void Forget(string id) => Auth.Forget(id);
     public void Kick(string id) => Server.Kick(id);
     public void SetName(string name) { if (!string.IsNullOrWhiteSpace(name)) { Cfg.HostName = name.Trim(); Cfg.Save(); Changed?.Invoke(); } }
     public void SetQuality(int maxW, int fps, int kbps) { Cfg.MaxWidth = maxW; Cfg.Fps = fps; Cfg.Kbps = kbps; Cfg.Save(); }
+    public static readonly string[] LabKeys = { "lab.lockOnDisconnect", "lab.idleFrames" };
+    public void SetLab(string key, bool on)
+    {
+        if (!LabKeys.Contains(key)) return;
+        Cfg.Labs = new Dictionary<string, bool>(Cfg.Labs ?? new()) { [key] = on };
+        Cfg.Save();
+        Log.Write($"실험실 {key} = {(on ? "켬" : "끔")}");
+        Changed?.Invoke();
+    }
 }
 
 /// <summary>방화벽 규칙 (관리자일 때만 만들 수 있음): 이 exe 의 TCP 포트 · UDP 검색 포트</summary>

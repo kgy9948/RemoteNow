@@ -221,7 +221,7 @@ public sealed class Streamer
                 bool scale = _w != _mw || _h != _mh;
                 string src = _useGdi
                     ? $"gdigrab" // 아래 Args 에서 쓰지 않음 (입력 장치라서 따로)
-                    : $"ddagrab=output_idx={_mon}:framerate={_fps}:draw_mouse=1:dup_frames=1,hwdownload,format=bgra";
+                    : $"ddagrab=output_idx={_mon}:framerate={_fps}:draw_mouse=1:dup_frames={(_s._cfg.Lab("lab.idleFrames") ? 0 : 1)},hwdownload,format=bgra";   // 실험실: 화면이 그대로면 프레임을 보내지 않음
                 string args = _useGdi ? GdiArgs(enc, scale) : _s.Args(src, enc, _w, _h, _fps, _kbps, scale);
                 Native.Child p = null;
                 var started = DateTime.Now;

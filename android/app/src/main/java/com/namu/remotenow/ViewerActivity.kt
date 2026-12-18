@@ -3,19 +3,36 @@ package com.namu.remotenow
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.graphics.Color
 import android.net.http.SslError
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import java.net.URL
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
 
 /**
  * 원격 화면: PC 의 RemoteNow 웹 클라이언트를 WebView 로 연다 (화면 디코딩 · 입력 방식은 웹 클라이언트가 처리).
@@ -32,6 +49,60 @@ class ViewerActivity : Activity() {
         @JavascriptInterface fun close() = runOnUiThread { finish() }
         @JavascriptInterface fun getToken(): String = Hosts.token(this@ViewerActivity, fp)
         @JavascriptInterface fun setToken(t: String) = Hosts.setToken(this@ViewerActivity, fp, t)
+        /** 깨우기(Wake-on-LAN)용 MAC 을 PC 목록에 저장 */
+        @JavascriptInterface fun setMacs(m: String) = Hosts.setMac(this@ViewerActivity, addr, fp, m)
+        /** 스크린샷 (PNG, base64) → 사진/RemoteNow */
+        @JavascriptInterface fun saveImage(name: String, b64: String): Boolean = try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val v = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, safe(name)); put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/RemoteNow")
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+            contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+            true
+        } catch (_: Exception) { false }
+        /** PC 에서 파일 받기: PC 인증서 지문을 확인하며 받아 다운로드/RemoteNow 에 저장 */
+        @JavascriptInterface fun download(path: String, name: String) { if (path.startsWith("/api/download/")) thread { fetch(path, safe(name)) } }
+        /** 실험실: PC 클립보드 자동으로 받기 */
+        @JavascriptInterface fun setClip(t: String) = runOnUiThread {
+            try { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RemoteNow", t)) } catch (_: Exception) { }
+        }
+    }
+
+    private fun safe(n: String) = n.filter { it !in "\\/:*?\"<>|" && it >= ' ' }.trim().take(120).ifEmpty { "file" }
+    private fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
+
+    private fun fetch(path: String, name: String) {
+        val pin = fp
+        if (pin.isBlank()) { toast(getString(R.string.dl_fail, name)); return }
+        try {
+            // 자체 서명 인증서: 이 PC 의 지문과 같을 때만 받는다
+            val tm = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) { throw CertificateException() }
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    if (chain.isNullOrEmpty() || !Hosts.fingerprint(chain[0]).equals(pin, ignoreCase = true)) throw CertificateException("fingerprint")
+                }
+                override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+            }
+            val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), null) }
+            val c = URL("https://$addr$path").openConnection() as HttpsURLConnection
+            c.sslSocketFactory = ssl.socketFactory
+            c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }   // 주소 대신 지문으로 확인
+            c.connectTimeout = 8000; c.readTimeout = 30000
+            if (c.responseCode != 200) throw Exception("HTTP ${c.responseCode}")
+            val v = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/RemoteNow")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw Exception("insert")
+            try {
+                contentResolver.openOutputStream(uri)!!.use { out -> c.inputStream.use { it.copyTo(out, 1 shl 16) } }
+                contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            } catch (e: Exception) { contentResolver.delete(uri, null, null); throw e }
+            toast(getString(R.string.dl_done, name))
+        } catch (_: Exception) { toast(getString(R.string.dl_fail, name)) }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -50,6 +121,7 @@ class ViewerActivity : Activity() {
             settings.loadWithOverviewMode = false
             addJavascriptInterface(Bridge(), "RNAndroid")
             webViewClient = Client()
+            webChromeClient = WebChromeClient()   // 페이지의 확인 창(confirm) 등이 앱에서도 뜨게
             // 메뉴 · 패널이 노치나 시스템 바 밑으로 들어가지 않게: 가려지는 영역을 CSS 변수 (--rn-in-*) 로 알림
             setOnApplyWindowInsetsListener { v, ins ->
                 val i = ins.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
@@ -75,6 +147,19 @@ class ViewerActivity : Activity() {
     }
 
     private fun pushInsets() { if (insetJs.isNotEmpty()) web.evaluateJavascript(insetJs, null) }
+
+    /** 🧪 실험실 '볼륨 키로 클릭': 볼륨 올림 = 왼쪽 버튼, 내림 = 오른쪽 버튼 (누르고 있으면 끌기) */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val k = event.keyCode
+        if ((k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN) && Hosts.lab(this, "lab.volumeKeys")) {
+            if (event.repeatCount == 0 && (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)) {
+                val b = if (k == KeyEvent.KEYCODE_VOLUME_UP) "left" else "right"
+                web.evaluateJavascript("window.rnLab&&rnLab.volKey('$b',${event.action == KeyEvent.ACTION_DOWN})", null)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 

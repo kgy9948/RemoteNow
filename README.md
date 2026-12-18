@@ -25,6 +25,10 @@
 - 앱 키보드: 폰 키보드 대신 반투명 키보드 (불투명도 · 크기 조절, 꾹 누르면 반복, 한/영 · Ctrl · Shift · Win)
 - 메뉴 손잡이를 끌어서 원하는 곳으로 옮기기
 - 실행 방식 '관리자 + 작업 스케줄러 (부팅 시)': Windows 가 켜지면 로그인 전 잠금 화면부터 실행
+- PC 전원 메뉴 (잠그기 · 로그아웃 · 절전 · 다시 시작 · 끄기), 깨우기 (Wake-on-LAN)
+- PC 에서 복사한 파일 받기 · 스크린샷 저장 · 보기 전용
+- Android 앱 자체 업데이트 (하루 한 번 자동 확인 · 끌 수 있음)
+- 🧪 실험실 (기본 꺼짐): 자동 화질 · PC 클립보드 자동으로 받기 · 연결이 끝나면 PC 잠그기 · 화면이 그대로면 프레임 보내지 않기 · 볼륨 키로 클릭
 - 버그 리포트(개인정보를 가린 로그 ZIP + 요약 메일) · 이메일 · X · 후원
 
 ## 앱 성격
@@ -54,6 +58,6 @@
 화면 스트리밍 · 입력 주입은 [DeckNow](https://github.com/kgy9948/DeckNow) 엔진을 다듬어 가져왔습니다.
 
 ## English
-RemoteNow streams your Windows PC to an Android phone or tablet, another PC or any modern browser, straight over your Wi-Fi or Tailscale (no relay). Pick how touch becomes input: **touch mouse** (tap = click, drag = drag, long press = right click), **touch** (real Windows multi-touch), **drag mouse** (a trackpad: left/right click by finger count or by screen half, two-finger scroll, tap-and-drag) or **gesture mouse** (stroke gestures for task view, desktop, back/forward, Alt+Tab, copy/paste, three-finger volume, plus an air mouse). Run it normally, as administrator (Task Scheduler, no UAC prompt), or as a **SYSTEM service** that can see and control **UAC prompts, the lock screen and Ctrl+Alt+Del**. Hardware H.264, sound, clipboard, file transfer, monitor picker, PIN pairing and a pinned self-signed certificate. Windows 10/11.
+RemoteNow streams your Windows PC to an Android phone or tablet, another PC or any modern browser, straight over your Wi-Fi or Tailscale (no relay). Pick how touch becomes input: **touch mouse** (tap = click, drag = drag, long press = right click), **touch** (real Windows multi-touch), **drag mouse** (a trackpad: left/right click by finger count or by screen half, two-finger scroll, tap-and-drag) or **gesture mouse** (stroke gestures for task view, desktop, back/forward, Alt+Tab, copy/paste, three-finger volume, plus an air mouse). Run it normally, as administrator (Task Scheduler, no UAC prompt), or as a **SYSTEM service** that can see and control **UAC prompts, the lock screen and Ctrl+Alt+Del**. Hardware H.264, sound, clipboard, file transfer both ways, screenshots, view-only mode, a remote power menu (lock, sign out, sleep, restart, shut down), Wake-on-LAN, monitor picker, PIN pairing and a pinned self-signed certificate. The Android app updates itself. Labs (off by default): auto quality, automatic PC clipboard, lock on disconnect, skip idle frames, volume-key clicks. Windows 10/11.
 
 MIT License · NAMU.LABS · see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)

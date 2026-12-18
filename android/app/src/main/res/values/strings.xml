@@ -23,4 +23,28 @@
     <string name="leave_q">Disconnect?</string>
     <string name="ai_note">Made with Claude Code (AI). Source on GitHub, MIT.</string>
     <string name="get_host">Get RemoteNow for Windows</string>
+    <string name="long_hint">Long-press a PC to wake it (Wake-on-LAN) or remove it.</string>
+    <string name="wake">Wake (Wake-on-LAN)</string>
+    <string name="wake_ok">can wake</string>
+    <string name="wake_sent">Wake signal sent to %1$s. It may take a while to start. (Needs Wake-on-LAN enabled on that PC and the same network.)</string>
+    <string name="wake_fail">Could not send the wake signal.</string>
+    <string name="dl_done">Saved: Download/RemoteNow/%1$s</string>
+    <string name="dl_fail">Could not download: %1$s</string>
+    <string name="labs">Labs</string>
+    <string name="labs_warn">Experimental features may be unstable, change or disappear without notice. Turn them off if something goes wrong.</string>
+    <string name="lab_volume">Volume keys click</string>
+    <string name="lab_volume_desc">While controlling a PC, volume up = left button, volume down = right button (hold to drag). The phone volume no longer changes in the remote screen.</string>
+    <string name="upd_check">Check for updates (now %1$s)</string>
+    <string name="upd_auto">Check for updates automatically (once a day)</string>
+    <string name="upd_checking">Checking for updates…</string>
+    <string name="upd_latest">You have the latest version (%1$s).</string>
+    <string name="upd_available">RemoteNow %1$s is available</string>
+    <string name="upd_from">Installed: %1$s · Download: %2$s</string>
+    <string name="upd_install">Download and install</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_skip">Skip this version</string>
+    <string name="upd_downloading">Downloading RemoteNow %1$s…</string>
+    <string name="upd_need_install">Allow RemoteNow to install apps, then tap the update again.</string>
+    <string name="upd_failed">Update failed: %1$s</string>
+    <string name="upd_size">the downloaded file size does not match</string>
 </resources>

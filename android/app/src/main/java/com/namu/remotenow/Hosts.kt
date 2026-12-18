@@ -11,27 +11,27 @@ import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
 
-/** 저장된 PC (주소 · 이름 · 인증서 지문) */
-data class Host(val addr: String, val name: String, val fp: String)
+/** 저장된 PC (주소 · 이름 · 인증서 지문 · 깨우기용 MAC "AA:BB:..,..") */
+data class Host(val addr: String, val name: String, val fp: String, val mac: String = "")
 
 object Hosts {
     private fun prefs(c: Context) = c.getSharedPreferences("hosts", Context.MODE_PRIVATE)
 
     fun load(c: Context): MutableList<Host> {
         val a = JSONArray(prefs(c).getString("list", "[]"))
-        return MutableList(a.length()) { i -> a.getJSONObject(i).let { Host(it.getString("addr"), it.optString("name"), it.optString("fp")) } }
+        return MutableList(a.length()) { i -> a.getJSONObject(i).let { Host(it.getString("addr"), it.optString("name"), it.optString("fp"), it.optString("mac")) } }
     }
 
     fun save(c: Context, list: List<Host>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("addr", it.addr).put("name", it.name).put("fp", it.fp)) }
+        list.forEach { a.put(JSONObject().put("addr", it.addr).put("name", it.name).put("fp", it.fp).put("mac", it.mac)) }
         prefs(c).edit().putString("list", a.toString()).apply()
     }
 
     fun upsert(c: Context, h: Host) {
         val l = load(c)
         val i = l.indexOfFirst { it.addr == h.addr }
-        if (i >= 0) l[i] = h.copy(name = h.name.ifBlank { l[i].name }, fp = h.fp.ifBlank { l[i].fp }) else l.add(0, h)
+        if (i >= 0) l[i] = h.copy(name = h.name.ifBlank { l[i].name }, fp = h.fp.ifBlank { l[i].fp }, mac = h.mac.ifBlank { l[i].mac }) else l.add(0, h)
         save(c, l)
     }
 
@@ -44,6 +44,35 @@ object Hosts {
     }
     /** 같은 지문으로 저장된 다른 주소의 PC (같은 PC 를 다른 IP 로) */
     fun sameHost(c: Context, fp: String): Host? = load(c).firstOrNull { it.fp.isNotBlank() && it.fp.equals(fp, ignoreCase = true) }
+
+    /** PC 가 연결 때 알려 준 MAC 을 그 주소 · 같은 지문의 PC 들에 저장 (깨우기용) */
+    fun setMac(c: Context, addr: String, fp: String, mac: String) {
+        if (mac.isBlank() || mac.length > 200) return
+        val l = load(c)
+        val n = l.map { if (it.addr == addr || (fp.isNotBlank() && it.fp.equals(fp, ignoreCase = true))) it.copy(mac = mac) else it }
+        if (n != l) save(c, n)
+    }
+
+    /** 깨우기 (Wake-on-LAN): FF×6 + MAC×16 을 UDP 9 · 7 로 브로드캐스트 (+ PC 주소로도). 보낸 패킷 수 */
+    fun wake(macs: String, addr: String): Int {
+        var sent = 0
+        val targets = mutableSetOf(InetAddress.getByName("255.255.255.255"))
+        try { NetworkInterface.getNetworkInterfaces()?.toList()?.forEach { ni -> ni.interfaceAddresses.forEach { ia -> ia.broadcast?.let { targets.add(it) } } } } catch (_: Exception) { }
+        try { targets.add(InetAddress.getByName(addr.substringBeforeLast(':').trim('[', ']'))) } catch (_: Exception) { }
+        DatagramSocket().use { s ->
+            s.broadcast = true
+            macs.split(',').map { m -> m.filter { it in "0123456789abcdefABCDEF" } }.filter { it.length == 12 }.forEach { hex ->
+                val mac = ByteArray(6) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+                val pkt = ByteArray(102) { if (it < 6) 0xFF.toByte() else mac[(it - 6) % 6] }
+                targets.forEach { t -> listOf(9, 7).forEach { port -> try { s.send(DatagramPacket(pkt, pkt.size, t, port)); sent++ } catch (_: Exception) { } } }
+            }
+        }
+        return sent
+    }
+
+    /** 실험실 (기본 꺼짐) */
+    fun lab(c: Context, key: String) = c.getSharedPreferences("labs", Context.MODE_PRIVATE).getBoolean(key, false)
+    fun setLab(c: Context, key: String, on: Boolean) = c.getSharedPreferences("labs", Context.MODE_PRIVATE).edit().putBoolean(key, on).apply()
 
     /** "192.168.0.10" → "192.168.0.10:48300" */
     fun normalize(input: String): String {

@@ -289,10 +289,19 @@ public sealed class MainWindow : Form
         box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Connect(box.Text); } };
         Sec(T("저장된 PC"));
         if (cfg.KnownHosts.Count == 0) P(T("없음"));
+        else P(T("'깨우기' 는 꺼져 있거나 절전 중인 PC 를 Wake-on-LAN 으로 켭니다 (같은 네트워크 · PC 의 BIOS 와 네트워크 어댑터에서 Wake-on-LAN 이 켜져 있어야 함). 한 번 연결한 PC 에만 보입니다."));
         foreach (var kv in cfg.KnownHosts.ToList())
         {
             var host = kv.Key;
-            Row(Inline(host, Fg, 10.5f, true), Btn(T("연결"), (s, e) => Connect(host), true), Btn(T("지우기"), (s, e) => { var c = Config.Load(); c.KnownHosts.Remove(host); c.Save(); Show("connect"); }));
+            var r = Row(Inline(host, Fg, 10.5f, true), Btn(T("연결"), (s, e) => Connect(host), true));
+            if (cfg.HostMacs.TryGetValue(host, out var macs) && !string.IsNullOrEmpty(macs))
+                r.Controls.Add(Btn(T("깨우기"), (s, e) =>
+                {
+                    var b = (Button)s;
+                    int n = 0; try { n = Wol.Send(macs, host.Contains(']') ? host[1..host.IndexOf(']')] : host.Split(':')[0]); } catch { }
+                    b.Text = n > 0 ? T("깨우기 신호 보냄") : T("보내지 못함");
+                }));
+            r.Controls.Add(Btn(T("지우기"), (s, e) => { var c = Config.Load(); c.KnownHosts.Remove(host); c.HostMacs.Remove(host); c.Save(); Show("connect"); }));
         }
         Sec(T("같은 네트워크에서 찾기"));
         var list = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -392,6 +401,24 @@ public sealed class MainWindow : Form
         lang.SelectedIndexChanged += (s, e) => { var c = Config.Load(); c.Language = new[] { "auto", "ko", "en" }[lang.SelectedIndex]; c.Save(); MessageBox.Show(this, T("다시 시작하면 적용됩니다."), "RemoteNow"); };
         Row(lang);
         Row(Btn(T("로그 폴더 열기"), (s, e) => Process.Start("explorer.exe", Config.Dir)));
+
+        // ── 실험실 (기본 꺼짐) ──
+        Sec("🧪 " + T("실험실"));
+        P(T("실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요."), Warn);
+        void Lab(string key, string title, string desc, string confirm = null)
+        {
+            var cb = new CheckBox { Text = "🧪 " + title, Checked = st.Labs != null && st.Labs.TryGetValue(key, out var v) && v, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
+            cb.CheckedChanged += (s, e) =>
+            {
+                if (cb.Checked && confirm != null && MessageBox.Show(this, confirm, "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { cb.Checked = false; return; }
+                _core.SetLab(key, cb.Checked);
+            };
+            _flow.Controls.Add(cb);
+            P(desc, indent: 20);
+        }
+        Lab("lab.lockOnDisconnect", T("원격 연결이 끝나면 PC 잠그기"), T("모든 기기의 연결이 끝나고 5초 안에 다시 붙지 않으면 이 PC 를 잠급니다 (PC 에서 직접 끊은 경우는 빼고)."),
+            T("켜면 원격 연결이 끝날 때마다 이 PC 가 잠깁니다. 이 PC 앞에 있는 사람도 다시 로그인해야 합니다. 켤까요?"));
+        Lab("lab.idleFrames", T("화면이 그대로면 프레임 보내지 않기"), T("화면이 바뀔 때만 프레임을 보내 데이터 · 전력을 아낍니다. 일부 기기에서 마지막 변화가 늦게 보일 수 있습니다. 새 연결부터 적용."));
     }
 
     void ApplyMode(string mode)

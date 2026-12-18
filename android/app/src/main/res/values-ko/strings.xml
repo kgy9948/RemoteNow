@@ -22,4 +22,28 @@
     <string name="leave_q">연결을 끊을까요?</string>
     <string name="ai_note">Claude Code (AI) 로 만든 앱입니다. 소스는 GitHub 에 공개 (MIT).</string>
     <string name="get_host">Windows 용 RemoteNow 받기</string>
+    <string name="long_hint">PC 를 길게 누르면 깨우기(Wake-on-LAN) · 지우기.</string>
+    <string name="wake">깨우기 (Wake-on-LAN)</string>
+    <string name="wake_ok">깨우기 가능</string>
+    <string name="wake_sent">%1$s 에 깨우기 신호를 보냈습니다. 켜지는 데 시간이 걸릴 수 있습니다. (그 PC 에서 Wake-on-LAN 이 켜져 있고 같은 네트워크여야 합니다.)</string>
+    <string name="wake_fail">깨우기 신호를 보내지 못했습니다.</string>
+    <string name="dl_done">저장함: 다운로드/RemoteNow/%1$s</string>
+    <string name="dl_fail">받지 못했습니다: %1$s</string>
+    <string name="labs">실험실</string>
+    <string name="labs_warn">실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.</string>
+    <string name="lab_volume">볼륨 키로 클릭</string>
+    <string name="lab_volume_desc">원격 화면에서 볼륨 올림 = 왼쪽 버튼, 내림 = 오른쪽 버튼 (누르고 있으면 끌기). 원격 화면에서는 폰 볼륨이 바뀌지 않습니다.</string>
+    <string name="upd_check">업데이트 확인 (지금 %1$s)</string>
+    <string name="upd_auto">업데이트 자동으로 확인 (하루 한 번)</string>
+    <string name="upd_checking">업데이트 확인 중…</string>
+    <string name="upd_latest">최신 버전입니다 (%1$s).</string>
+    <string name="upd_available">RemoteNow %1$s 이 나왔습니다</string>
+    <string name="upd_from">설치됨: %1$s · 받을 크기: %2$s</string>
+    <string name="upd_install">받아서 설치</string>
+    <string name="upd_later">나중에</string>
+    <string name="upd_skip">이 버전 건너뛰기</string>
+    <string name="upd_downloading">RemoteNow %1$s 받는 중…</string>
+    <string name="upd_need_install">RemoteNow 에 앱 설치 권한을 허용한 뒤 업데이트를 다시 누르세요.</string>
+    <string name="upd_failed">업데이트하지 못했습니다: %1$s</string>
+    <string name="upd_size">받은 파일 크기가 맞지 않습니다</string>
 </resources>
