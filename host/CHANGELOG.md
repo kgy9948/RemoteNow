@@ -1,5 +1,24 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.4.0 (2026-12-18)
+- **P2P 직접 연결 (자체 VPN)** — 설정 › P2P 직접 연결 (기본 꺼짐, 켤 때 경고): 포트포워딩 · 서버 · 계정 없이 인터넷 너머에서 연결. 연결 신호만 공개 MQTT 중계(broker.emqx.io · broker.hivemq.com)를 거치고 연결 코드의 열쇠로 AES-GCM 암호화, 화면 · 입력은 WebRTC 로 기기와 PC 가 직접. PC 설정에 코드 · QR · 링크 · '새 코드'. 인터넷 너머 연결은 항상 PIN (또는 페어링) 필요.
+  - 폰 앱: 같은 Wi-Fi 에서 한 번 연결하면 코드를 저장, 밖에서는 자동으로 P2P. 코드를 넣어 PC 추가.
+  - 웹: https://kgy9948.github.io/RemoteNow/app/ 에서 코드를 넣거나 링크로 바로 (브라우저 어디서나).
+  - Windows 의 '다른 PC 조작' 에 코드 · 링크를 넣어도 P2P 로.
+- **UPnP** — 설정 › 인터넷에서 접속 (기본 꺼짐, 경고): 공유기에 포트를 자동으로 열고 바깥 주소를 보여 줌, 20분마다 갱신, 끄기 · 앱 종료 · 제거 때 닫음. CGNAT(사설 바깥 주소)면 알려 줌.
+- **처음 설정** (PC · 폰): 이름 · PC 를 켤 때(로그인 화면부터) · 밖에서 접속(P2P · UPnP) · 보안(PIN 없이) · FFmpeg. 업데이트한 PC 에도 한 번 뜨고, 설정 › 처음 설정 다시.
+- 연결 목록에 P2P 연결은 'P2P' 로 표시.
+
+---
+
+- **P2P direct connection (built-in VPN)** — Settings › P2P direct connection (off by default, warning): connect across the internet with no port forwarding, server or account. Only the setup passes a public MQTT relay (broker.emqx.io, broker.hivemq.com), AES-GCM encrypted with the connection code's key; screen and input go device↔PC directly over WebRTC. The PC shows the code, a QR, a link and 'New code'. Internet connections always need the PIN (or pairing).
+  - Phone app: saves the code after one connection on the same Wi-Fi and uses P2P automatically when away; add a PC by code.
+  - Web: https://kgy9948.github.io/RemoteNow/app/ — enter the code or open the link from any browser.
+  - Windows 'Other PCs': a code or link opens over P2P too.
+- **UPnP** — Settings › Access from the internet (off by default, warning): opens the router port automatically, shows the outside address, refreshes every 20 minutes and closes it when turned off, on exit and on uninstall. Tells you if the outside address is private (CGNAT).
+- **First-run setup** (PC and phone): name, start at the sign-in screen, access from outside (P2P, UPnP), security (no PIN), FFmpeg. Shown once after updating too; Settings › Run setup again.
+- P2P sessions show as 'P2P' in the connection list.
+
 ## 1.3.0 (2026-12-18)
 - **PIN 없이 바로 연결** (설정 › 보안, 기본 꺼짐): 같은 Wi-Fi · Tailscale(사설 IP · 100.64/10)에서 오는 연결은 6자리 PIN 없이 바로 연결. 인터넷(공인 IP)은 그래도 PIN 필요. 켤 때 경고 창 두 번, 켜져 있는 동안 홈에 빨간 경고, 폰 · 브라우저도 연결 전에 경고.
 - **기기 기억 고침**: '서비스 업데이트' · 실행 방식을 다시 등록하면 서비스 쪽에서 페어링한 기기 목록을 사용자 설정으로 덮어써, 업데이트할 때마다 폰이 PIN 을 다시 묻던 문제. 이제 두 쪽 기기 목록을 합치고, 서비스 쪽 인증서도 그대로 둡니다 (지문이 바뀌지 않음).

@@ -146,6 +146,7 @@ public sealed class P2p
                 if (label.StartsWith("pair")) { await Pair(dc, inbox.Reader, ct); return; }
                 using var ws = new ClientWebSocket();
                 ws.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;   // 같은 PC 의 자체 인증서 (127.0.0.1)
+                ws.Options.SetRequestHeader("X-RN-Via", "p2p");   // 연결 목록에 'P2P' 로 보이게 (루프백에서만 믿음)
                 await ws.ConnectAsync(new Uri($"wss://127.0.0.1:{_cfg.Port}/ws"), ct);
                 var toWs = Task.Run(async () =>
                 {

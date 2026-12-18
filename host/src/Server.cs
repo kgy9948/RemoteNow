@@ -166,7 +166,9 @@ public sealed class Server
             return;
         }
         string kind = (string)hello["kind"] ?? "input";
-        var s = new Session { Device = dev.Name, Ip = ctx.Connection.RemoteIpAddress?.MapToIPv4().ToString(), Kind = kind };
+        var rip = ctx.Connection.RemoteIpAddress;
+        bool viaP2p = rip != null && System.Net.IPAddress.IsLoopback(rip) && ctx.Request.Headers["X-RN-Via"] == "p2p";
+        var s = new Session { Device = dev.Name, Ip = viaP2p ? "P2P" : rip?.MapToIPv4().ToString(), Kind = kind };
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(s.Cts.Token, ctx.RequestAborted);
         Sessions[s.Id] = s;
         if (kind == "input") Log.Write($"연결: {dev.Name} ({s.Ip})");

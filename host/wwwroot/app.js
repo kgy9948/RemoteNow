@@ -75,12 +75,18 @@ async function p2pKeys() {
 }
 async function seal(key, text) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64u(out); }
 async function unseal(key, s) { const b = ub64(s); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))); }
-async function p2pConnect() {
-  if (p2pPc && p2pPc.connectionState === 'connected') return;
+let p2pBusy = null;
+/** 이미 붙어 있으면 그대로, 아니면 (한 번에 하나만) 새로 붙음 */
+function p2pConnect() {
+  if (p2pPc && p2pPc.connectionState === 'connected') return Promise.resolve();
+  return p2pBusy || (p2pBusy = p2pConnect0().catch(e => { p2pBusy = null; throw e; }));
+}
+async function p2pConnect0() {
   const { topic, key } = await p2pKeys();
   const id = b64u(crypto.getRandomValues(new Uint8Array(9)));
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] });
-  pc.createDataChannel('ctl');   // SCTP 를 협상해 두려고 (쓰지 않음)
+  const keep = pc.createDataChannel('ctl');   // SCTP 협상 + 5초마다 작은 신호 (아무것도 안 주고받으면 연결이 끊기지 않게)
+  keep.onopen = () => { const iv = setInterval(() => { if (keep.readyState !== 'open') return clearInterval(iv); try { keep.send(new Uint8Array([0])); } catch { } }, 5000); };
   await pc.setLocalDescription(await pc.createOffer());
   await new Promise(res => { if (pc.iceGatheringState === 'complete') return res(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res(); setTimeout(res, 3000); });
   // 답 주제를 먼저 구독하고 나서 offer 를 보낸다
@@ -96,7 +102,7 @@ async function p2pConnect() {
   if (!answer) { pc.close(); throw new Error(T('PC 가 답하지 않습니다 (PC 가 꺼져 있거나 P2P 가 꺼져 있음)')); }
   await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
   await new Promise((res, rej) => { const ok = () => pc.connectionState === 'connected' ? res() : pc.connectionState === 'failed' ? rej(new Error(T('P2P 로 연결하지 못했습니다 (두 쪽 모두 엄격한 NAT 일 수 있음)'))) : 0; pc.onconnectionstatechange = ok; ok(); setTimeout(() => rej(new Error(T('P2P 연결 시간 초과'))), 20000); });
-  p2pPc = pc; p2pInfo = answer;
+  p2pPc = pc; p2pInfo = answer; p2pBusy = null;
   pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') { p2pPc = null; } });
 }
 /** 아주 작은 MQTT 3.1.1 (WebSocket, QoS 0): 연결 · 구독 · 보내기 */
@@ -137,6 +143,8 @@ async function mqttOpen() {
 class DcSocket {
   constructor(label) {
     this.readyState = 0; this.binaryType = 'arraybuffer'; this.parts = [];
+    // P2P 가 끊겨 있으면: 이 소켓은 바로 닫힘으로 알리고(앱이 다시 연결을 시도) 뒤에서 다시 붙는다
+    if (!p2pPc || p2pPc.connectionState !== 'connected') { this.readyState = 3; this.dc = { send() { }, close() { }, bufferedAmount: 0 }; p2pConnect().catch(() => { }); setTimeout(() => this.onclose && this.onclose({}), 1500); return; }
     const dc = this.dc = p2pPc.createDataChannel(label + (++p2pN), { ordered: true }); dc.binaryType = 'arraybuffer';
     dc.onopen = () => { this.readyState = 1; this.onopen && this.onopen(); };
     dc.onclose = () => { this.readyState = 3; this.onclose && this.onclose({}); };
@@ -214,7 +222,8 @@ function guessName() {
 $('pin').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; if (d.length === 6) $('pairBtn').click(); });
 $('pairBtn').onclick = () => pairNow($('pin').value.replace(/\D/g, ''));
 /** P2P: "pair" 채널로 PIN 페어링 (인터넷 너머이므로 PIN 이 꼭 필요) */
-function p2pPair(pin, name) {
+async function p2pPair(pin, name) {
+  await p2pConnect();
   return new Promise((res, rej) => {
     const s = new DcSocket('pair');
     s.onopen = () => s.send(JSON.stringify({ pin, name }));

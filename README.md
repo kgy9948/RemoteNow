@@ -21,6 +21,8 @@
 - 소리 · 클립보드 주고받기 · 파일 보내기 · 특수 키(Ctrl+Alt+Del, Win, 고정 수정 키) · 물리 키보드 · 한글 입력
 - 받는 쪽: **Android 앱**, **다른 PC 의 RemoteNow**, **웹 브라우저** (Chrome · Edge · Safari 의 WebCodecs)
 - 같은 Wi-Fi 나 **Tailscale** 로 직접 연결 — 중계 서버 없음, 같은 네트워크에서 PC 자동 찾기
+- **P2P 직접 연결 (자체 VPN)**: 포트포워딩 · 서버 없이 인터넷 너머에서 (WebRTC, 신호만 암호화해 공개 MQTT 중계). 폰은 밖에서 자동으로 P2P, 웹은 [kgy9948.github.io/RemoteNow/app](https://kgy9948.github.io/RemoteNow/app/)
+- **UPnP**: 공유기에 포트 자동으로 열기 (선택), 처음 설정 마법사
 - 보안: 6자리 PIN 페어링 (10분 · 한 번), 자체 인증서 HTTPS + 처음 연결 때 지문 고정, 토큰은 해시로만 저장, 페어링된 기기 관리
 - PIN 없이 바로 연결 (선택 · 기본 꺼짐 · 경고 두 번): 같은 Wi-Fi · Tailscale 에서만, 인터넷은 그래도 PIN
 - PC 를 켜면 로그인 화면부터 자동 실행 (설정 스위치 · UAC 한 번 · 고장 나면 복구 버튼), 폰에서 '켜지면 바로 연결'
