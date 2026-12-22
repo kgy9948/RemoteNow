@@ -1,5 +1,15 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.6.0 (2026-12-22) — 부팅 애니메이션 · Startup animation
+- **앱을 켤 때 짧은 부팅 애니메이션**: 모니터가 그려지고 포인터가 들어와 연결됩니다. 이어서 로고 자리에서 원이 열리며 바로 앱 화면이 나옵니다 (약 1.5초)
+- **끄기**: 설정 의 부팅 애니메이션 항목. 클릭하거나 키를 누르면 그때만 건너뜁니다. Windows 의 애니메이션 효과를 꺼 두었으면 나오지 않습니다
+- **Android 앱**에도 같은 애니메이션과 끄기 스위치 (설정). 화면을 누르면 건너뜁니다
+
+---
+- **A short startup animation**: the monitor is drawn and the pointer slides in and connects, then a circle opens from the logo onto the app (about 1.5 s)
+- **Turn it off** with the startup animation switch in Settings. Click or press a key to skip it once. It does not play when animation effects are off in Windows
+- **The Android app** has the same animation and switch (in Settings). Tap the screen to skip it
+
 ## 1.5.0 (2026-12-22) — 앱 안에서 업데이트 · 깜빡임 고침 · In-app updates, flicker fixes
 - **업데이트를 RemoteNow 안에서 끝냅니다**: 새 업데이트 창에서 달라진 점을 보고 '지금 업데이트' 를 누르면 받기 · 설치 · 다시 열기까지 합니다. 브라우저를 열지 않습니다. 설치하는 동안 원격 연결이 끊긴다는 점을 미리 알려 줍니다
 - **페이지를 바꿀 때 깜빡이던 것 고침**: 예전에는 덜 그려진 화면이 최대 0.1초 동안 조각조각 보였습니다. 이제 다 그린 뒤 한 번에 바뀝니다
