@@ -40,7 +40,7 @@ public sealed class MainWindow : Form
             b.Click += (s, e) => Show(id);
             _navBtns[id] = b; navList.Controls.Add(b);
         }
-        _tray = new NotifyIcon { Icon = Icon, Text = "RemoteNow", Visible = true, ContextMenuStrip = new ContextMenuStrip() };
+        _tray = new NotifyIcon { Icon = Icon, Text = "RemoteNow", Visible = true, ContextMenuStrip = new ContextMenuStrip() }; NoFlicker.KeepTrayIcon(_tray);
         _tray.ContextMenuStrip.Items.Add(T("열기"), null, (s, e) => Reveal());
         _tray.ContextMenuStrip.Items.Add(T("새 PIN"), null, (s, e) => { _core.NewPin(); Reveal(); });
         _tray.ContextMenuStrip.Items.Add(T("모든 연결 끊기"), null, (s, e) => _core.Kick(null));
@@ -681,7 +681,7 @@ public sealed class MainWindow : Form
         H("RemoteNow " + Program.Version);
         P(T("터치 · 트랙패드 · 제스처로 다루는 원격 데스크톱. 같은 Wi-Fi 나 Tailscale 로 PC 에 직접 연결합니다 (중계 서버 없음)."), Fg);
         P(T("이 앱은 Claude Code (AI) 로 만들었습니다. 소스는 GitHub 에 공개되어 있습니다 (MIT)."));
-        Row(Btn("GitHub", (s, e) => Open("https://github.com/kgy9948/RemoteNow")), Btn(T("웹사이트"), (s, e) => Open("https://kgy9948.github.io/RemoteNow/")), Btn(T("업데이트 확인"), async (s, e) => await CheckUpdate((Button)s)));
+        Row(Btn("GitHub", (s, e) => Open("https://github.com/kgy9948/RemoteNow")), Btn(T("웹사이트"), (s, e) => Open("https://kgy9948.github.io/RemoteNow/")), Btn(T("업데이트 확인"), (s, e) => CheckUpdate()));
         Sec(T("문의 · 후원"));
         Row(Btn(T("버그 리포트"), (s, e) => NamuLabs.SupportCore.ShowBugReport(this, new NamuLabs.SupportInfo
             {
@@ -696,24 +696,13 @@ public sealed class MainWindow : Form
 
     static void Open(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
 
-    async Task CheckUpdate(Button b)
+    /// <summary>업데이트 창: 확인 → 달라진 점 → 받기 → 설치 → 다시 열기 (앱 안에서)</summary>
+    void CheckUpdate() => NamuLabs.UpdateCore.Show(this, new NamuLabs.UpdateInfo
     {
-        b.Enabled = false;
-        try
-        {
-            using var http = new HttpClient(); http.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteNow");
-            var j = await SiteReleases.Latest(http, "RemoteNow")   // 사이트 releases.json 먼저 (GitHub 한도에 덜 걸림)
-                    ?? System.Text.Json.Nodes.JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/kgy9948/RemoteNow/releases/latest"));
-            var tag = ((string)j?["tag_name"] ?? "").TrimStart('v');
-            if (Version.TryParse(tag, out var v) && v > Version.Parse(Program.Version))
-            {
-                if (MessageBox.Show(this, string.Format(T("새 버전 {0} 이 있습니다. 릴리스 페이지를 열까요?"), tag), "RemoteNow", MessageBoxButtons.YesNo) == DialogResult.Yes) Open((string)j["html_url"]);
-            }
-            else MessageBox.Show(this, T("최신 버전입니다."), "RemoteNow");
-        }
-        catch (Exception ex) { MessageBox.Show(this, T("확인하지 못했습니다: ") + ex.Message, "RemoteNow"); }
-        b.Enabled = true;
-    }
+        App = "RemoteNow", Version = Program.Version, Portable = Config.IsPortable, English = I18n.English, Dark = Fg.GetBrightness() > 0.5f, Accent = Color.FromArgb(46, 139, 255), Font = new Font(UiFont, 9.5f),
+        Note = T("설치하는 동안 이 PC 로 들어온 원격 연결이 끊깁니다. RemoteNow 가 다시 열리면 바로 다시 연결할 수 있고, PIN · 기억한 기기는 그대로입니다. 멀리서 접속 중이라면 권한 창(UAC)이 원격 화면에 보이는지 먼저 확인하세요."),
+        Quit = () => { _exiting = true; Close(); Application.ExitThread(); }
+    });
 }
 
 /// <summary>작업으로 관리자 권한으로 넘길 때, 새 창이 트레이에 숨지 않고 한 번 보이게</summary>

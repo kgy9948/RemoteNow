@@ -1,5 +1,15 @@
 # RemoteNow 변경 기록 · Changelog
 
+## 1.5.0 (2026-12-22) — 앱 안에서 업데이트 · 깜빡임 고침 · In-app updates, flicker fixes
+- **업데이트를 RemoteNow 안에서 끝냅니다**: 새 업데이트 창에서 달라진 점을 보고 '지금 업데이트' 를 누르면 받기 · 설치 · 다시 열기까지 합니다. 브라우저를 열지 않습니다. 설치하는 동안 원격 연결이 끊긴다는 점을 미리 알려 줍니다
+- **페이지를 바꿀 때 깜빡이던 것 고침**: 예전에는 덜 그려진 화면이 최대 0.1초 동안 조각조각 보였습니다. 이제 다 그린 뒤 한 번에 바뀝니다
+- **알림 영역 아이콘이 없어졌다 생기지 않음**: 탐색기가 다시 시작되거나 화면 배율이 바뀌어도 아이콘을 다시 넣고 (관리자 권한으로 켠 경우 포함), 끝낼 때 남는 유령 아이콘을 지웁니다
+
+---
+- **Updates finish inside RemoteNow**: the new update window shows what changed, then downloads, installs and reopens the app. No browser; tells you beforehand that remote connections drop while it installs
+- **No more flicker when switching pages**: half-drawn pages used to show for up to 0.1 s; the new page now appears all at once
+- **The notification area icon stays**: it is put back when Explorer restarts or the scale changes (also when running as administrator), and no ghost icon is left after exit
+
 ## 1.4.0 (2026-12-18)
 - **P2P 직접 연결 (자체 VPN)** — 설정 › P2P 직접 연결 (기본 꺼짐, 켤 때 경고): 포트포워딩 · 서버 · 계정 없이 인터넷 너머에서 연결. 연결 신호만 공개 MQTT 중계(broker.emqx.io · broker.hivemq.com)를 거치고 연결 코드의 열쇠로 AES-GCM 암호화, 화면 · 입력은 WebRTC 로 기기와 PC 가 직접. PC 설정에 코드 · QR · 링크 · '새 코드'. 인터넷 너머 연결은 항상 PIN (또는 페어링) 필요.
   - 폰 앱: 같은 Wi-Fi 에서 한 번 연결하면 코드를 저장, 밖에서는 자동으로 P2P. 코드를 넣어 PC 추가.

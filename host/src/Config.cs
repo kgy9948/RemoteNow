@@ -58,6 +58,7 @@ public sealed class Config
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>
     public static string Dir = PortableDir() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteNow");
+    public static bool IsPortable => PortableDir() != null;
     static string PortableDir()
     {
         try { var d = Path.GetDirectoryName(Environment.ProcessPath); return d != null && File.Exists(Path.Combine(d, "portable.txt")) ? Path.Combine(d, "data") : null; }

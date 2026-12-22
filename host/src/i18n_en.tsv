@@ -82,7 +82,6 @@ RemoteNow 를 Windows 서비스(SYSTEM)로 등록합니다. UAC 확인 창이 �
 업데이트 확인	Check for updates
 화면 · 입력 엔진	Screen and input engine
 화면 스트리밍(FFmpeg · 하드웨어 H.264)과 입력 주입은 DeckNow 에서 가져왔습니다. FFmpeg 는 따로 받습니다 (GPL, BtbN 빌드).	Screen streaming (FFmpeg · hardware H.264) and input injection come from DeckNow. FFmpeg is downloaded separately (GPL, BtbN build).
-새 버전 {0} 이 있습니다. 릴리스 페이지를 열까요?	Version {0} is available. Open the release page?
 최신 버전입니다.	You have the latest version.
 확인하지 못했습니다: 	Could not check: 
 서비스 에이전트에 연결하지 못함: 	Could not reach the service agent: 
@@ -188,3 +187,4 @@ P2P 직접 연결 — 포트포워딩 · 서버 없이 (추천)	P2P direct conne
 이대로 시작	Start with these
 나중에	Later
 처음 설정 다시	Run setup again
+설치하는 동안 이 PC 로 들어온 원격 연결이 끊깁니다. RemoteNow 가 다시 열리면 바로 다시 연결할 수 있고, PIN · 기억한 기기는 그대로입니다. 멀리서 접속 중이라면 권한 창(UAC)이 원격 화면에 보이는지 먼저 확인하세요.	Remote connections to this PC drop while it installs. You can reconnect as soon as RemoteNow reopens; your PIN and remembered devices are kept. If you are connected from afar, make sure you can see permission (UAC) prompts on the remote screen first.
