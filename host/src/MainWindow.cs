@@ -53,6 +53,8 @@ public sealed class MainWindow : Form
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\RemoteNow.Show");
         new Thread(() => { while (show.WaitOne()) try { BeginInvoke(new Action(Reveal)); } catch { } }) { IsBackground = true }.Start();
         Show("home");
+        NowBoot.Load = () => Config.Load().BootAnim; NowBoot.Save = v => { var c = Config.Load(); c.BootAnim = v; c.Save(); }; NowBoot.Quiet = () => Shot.Mode != null;
+        Shown += (s, e) => NowBoot.Play(this);
         Shown += (s, e) => { if (Shot.Mode == null && Config.Load().SetupVersion < SetupVer) BeginInvoke(new Action(FirstRun)); };
     }
 
@@ -479,6 +481,9 @@ public sealed class MainWindow : Form
         lang.SelectedIndex = cfg.Language switch { "ko" => 1, "en" => 2, _ => 0 };
         lang.SelectedIndexChanged += (s, e) => { var c = Config.Load(); c.Language = new[] { "auto", "ko", "en" }[lang.SelectedIndex]; c.Save(); MessageBox.Show(this, T("다시 시작하면 적용됩니다."), "RemoteNow"); };
         Row(lang);
+        var boot = new CheckBox { Text = T("앱을 켤 때 부팅 애니메이션 보기"), Checked = NowBoot.Wanted, AutoSize = true, ForeColor = Fg };
+        boot.CheckedChanged += (s, e) => NowBoot.Wanted = boot.Checked;
+        Row(boot);
         Row(Btn(T("로그 폴더 열기"), (s, e) => Process.Start("explorer.exe", Config.Dir)));
 
         // ── 실험실 (기본 꺼짐) ──

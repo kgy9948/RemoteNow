@@ -188,3 +188,4 @@ P2P 직접 연결 — 포트포워딩 · 서버 없이 (추천)	P2P direct conne
 나중에	Later
 처음 설정 다시	Run setup again
 설치하는 동안 이 PC 로 들어온 원격 연결이 끊깁니다. RemoteNow 가 다시 열리면 바로 다시 연결할 수 있고, PIN · 기억한 기기는 그대로입니다. 멀리서 접속 중이라면 권한 창(UAC)이 원격 화면에 보이는지 먼저 확인하세요.	Remote connections to this PC drop while it installs. You can reconnect as soon as RemoteNow reopens; your PIN and remembered devices are kept. If you are connected from afar, make sure you can see permission (UAC) prompts on the remote screen first.
+앱을 켤 때 부팅 애니메이션 보기	Play the startup animation when the app opens

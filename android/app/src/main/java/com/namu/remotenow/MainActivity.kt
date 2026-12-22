@@ -68,11 +68,16 @@ class MainActivity : Activity() {
             text = getString(R.string.upd_auto); setTextColor(sub); isChecked = Updater.auto(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Updater.setAuto(this@MainActivity, on) }
         })
+        root.addView(CheckBox(this).apply {
+            text = getString(R.string.boot_anim); setTextColor(sub); isChecked = NowBoot.wanted(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> NowBoot.setWanted(this@MainActivity, on) }
+        })
         root.addView(text(getString(R.string.ai_note), 12f, sub).apply { setPadding(0, dp(28), 0, dp(6)) })
         root.addView(text(getString(R.string.get_host), 13f, accent).apply {
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kgy9948.github.io/RemoteNow/"))) }
         })
         setContentView(ScrollView(this).apply { addView(root); isFillViewport = true })
+        NowBoot.play(this, savedInstanceState, true)   // 이 앱은 항상 어두운 화면
         Labs.restore(this)   // 🧪 앱이 강제로 끝나 되돌리지 못한 값이 있으면 원래대로
         Updater.autoCheck(this)
     }
@@ -88,7 +93,10 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); refresh(); if (getSharedPreferences("app", MODE_PRIVATE).getInt("setup", 0) < 2) firstRun() }
+    override fun onResume() { super.onResume(); refresh(); askSetup() }
+    /** 처음 안내는 부팅 애니메이션이 끝난 뒤에 */
+    private fun askSetup() { if (isFinishing || !needSetup()) return; if (NowBoot.showing) window.decorView.postDelayed({ askSetup() }, 100) else firstRun() }
+    private fun needSetup() = getSharedPreferences("app", MODE_PRIVATE).getInt("setup", 0) < 2
 
     /** 처음 설정 (처음 켤 때 · 새 기능이 생긴 업데이트 뒤 한 번): PC 추가 방법 · P2P · 켜지면 바로 연결 · 업데이트 확인 */
     private fun firstRun() {

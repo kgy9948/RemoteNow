@@ -74,4 +74,5 @@
     <string name="setup_body">• PCs on the same Wi-Fi show up under \'Find\' by themselves. Enter the PIN shown on the PC the first time.\n\n• To use it away from home (LTE, other Wi-Fi), turn on RemoteNow › Settings › P2P direct connection on the PC. After one connection on the same Wi-Fi the code is saved and P2P is used automatically when away. You can also add a PC by entering its code.\n\n• Long-press a PC to wake it or connect when it turns on (even at the sign-in screen).\n\n• If the PC allows connecting without a PIN, you get a warning before connecting.</string>
     <string name="setup_update">Check for a new version once a day</string>
     <string name="setup_add">Add a PC</string>
+    <string name="boot_anim">Play the startup animation when the app opens</string>
 </resources>

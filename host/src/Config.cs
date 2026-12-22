@@ -28,6 +28,8 @@ public sealed class Config
     public int Fps { get; set; } = 60;
     public int Kbps { get; set; } = 12000;
     public string Language { get; set; } = "auto";
+    /// <summary>앱을 켤 때 부팅 애니메이션 보기</summary>
+    public bool BootAnim { get; set; } = true;
     /// <summary>받은 파일 폴더 (비우면 다운로드\RemoteNow)</summary>
     public string DownloadDir { get; set; } = "";
     /// <summary>서비스 모드: 설치한 사용자 (파이프 접근 · 다운로드 폴더 · FFmpeg 찾기)</summary>
