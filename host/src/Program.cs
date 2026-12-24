@@ -31,14 +31,32 @@ public static class Program
     {
         if (!string.IsNullOrEmpty(c.DownloadDir)) return c.DownloadDir;
         var prof = Native.IsSystem ? OwnerProfile : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(prof ?? Path.GetTempPath(), "Downloads", "RemoteNow");
+        string dl = Path.Combine(prof ?? Path.GetTempPath(), "Downloads"), old = Path.Combine(dl, "RemoteNow");
+        return Directory.Exists(old) && !Directory.Exists(Path.Combine(dl, "FarHand")) ? old : Path.Combine(dl, "FarHand");   // 쓰던 폴더가 있으면 그대로
     }
 
     public static string ServiceDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RemoteNow");
 
+    /// <summary>이름이 바뀐 뒤: 로그온 작업을 새 exe 로 고쳐 쓰고 (관리자일 때), 아무도 옛 exe 를 부르지 않게 되면 지움. 서비스 · 부팅 작업은 등록한 앱 exe 가 없어지면 스스로 해제되므로, 새 버전으로 다시 등록할 때까지 옛 exe 를 남겨 둔다</summary>
+    static void TakeOverOld(Config cfg)
+    {
+        try
+        {
+            if (Native.IsAdmin && Startup.TaskExists && Startup.TaskPointsHere(out bool old) && old) { Startup.CreateTask(); Log.Write("로그온 작업을 새 이름의 exe 로 고침"); }
+            NowKit.TakeOver.Port(NowKit.PortFile.Folder, "remotenow");
+            NowKit.Renamed.Settle("FarHand", new[] { "RemoteNow" }, Config.IsPortable ? new (string, string)[0] : new[] { (Config.OldDir, Config.NewDir) },
+                () => Startup.TaskExists && Startup.TaskPointsHere(out bool o) && o
+                    || (ServiceSetup.Installed || BootTask.Exists) && !string.Equals(Config.Load().InstallPath, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
+                Log.Write, busy: false);   // 같은 뮤텍스를 쥐고 있으므로 옛 이름의 창은 떠 있지 않음 (RemoteNow 라는 이름으로 도는 것은 서비스 쪽)
+        }
+        catch (Exception ex) { Log.Write("옛 이름 정리: " + ex.Message); }
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
+        // 옛 이름(RemoteNow.exe)으로 켜졌고 옆에 새 exe 가 있으면 그것으로 (옛 포터블판의 업데이트 · 이름이 바뀌기 전에 등록한 로그온 작업). 서비스 쪽 bin 폴더에는 새 이름의 exe 가 없어 그대로 돈다
+        if (NowKit.Renamed.Handover(args, "FarHand", new[] { "RemoteNow" }, out int done0, args.Length > 0 && (!args[0].StartsWith('-') || args.Any(a => a.StartsWith("--install") || a.StartsWith("--uninstall") || a == "--revert-labs" || a.EndsWith("-task"))))) return done0;
         try
         {
             if (args.Contains("--service")) { Config.Dir = ServiceDir; ServiceBase.Run(new AgentService()); return 0; }
@@ -78,10 +96,12 @@ public static class Program
         if (Loopback && tp >= 0 && tp + 1 < args.Length) TestPin = args[tp + 1];
         DryInput = Loopback && args.Contains("--dry-input");
 
+        if (Commands.Handle(args) is >= 0 and int code) return code;   // 명령줄 (status)
+
         // 개발 시험용: --loopback --headless → 창 · 트레이 없이 서버만 (설치된 RemoteNow 와 부딪히지 않게 UI 뮤텍스도 쓰지 않음)
         if (Loopback && args.Contains("--headless"))
         {
-            var hc = new Core(Config.Load()); hc.Start();
+            var hc = new Core(Config.Load()); hc.Start(); Commands.Serve(hc);
             Log.Write("headless 시험 서버");
             Thread.Sleep(Timeout.Infinite);
             return 0;
@@ -131,9 +151,12 @@ public static class Program
             local.Start();
             core = local;
         }
+        Commands.Serve(core);
+        if (!Loopback) TakeOverOld(cfg0);
         var win = new MainWindow(core, startHidden: hidden);
         if (connect != null) win.Shown += (s, e) => win.Connect(connect);
         Application.Run(win);
+        NamuLabs.CmdPipe.Stop();
         (core as Core)?.Stop();
         GC.KeepAlive(mutex);
         return 0;
@@ -176,6 +199,7 @@ public sealed class Core : ICore
             Discovery.Start(Cfg, () => Server.Fingerprint);
             if (Native.IsAdmin) Firewall.Ensure(Cfg.Port);
         }
+        Commands.WritePorts(Cfg);
         Task.Run(() => Stream.Available);   // 인코더 미리 확인
         if (Cfg.Upnp && !Program.Loopback) StartUpnp();
         if (Cfg.P2p) P2p.Start();
@@ -201,7 +225,7 @@ public sealed class Core : ICore
         if (on) StartUpnp(); else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).Wait(8000); }
         Changed?.Invoke();
     }
-    public void Stop() { P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
+    public void Stop() { Commands.RemovePorts(); P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
     public string ServerError;
 
     public Status GetStatus() => new()
@@ -278,13 +302,14 @@ public static class Firewall
         try
         {
             var exe = Environment.ProcessPath;
-            Run($"advfirewall firewall delete rule name=\"RemoteNow\"");
-            Run($"advfirewall firewall add rule name=\"RemoteNow\" dir=in action=allow program=\"{exe}\" protocol=TCP localport={port} profile=private,domain");
-            Run($"advfirewall firewall add rule name=\"RemoteNow\" dir=in action=allow program=\"{exe}\" protocol=UDP localport={Discovery.Port} profile=private,domain");
+            Remove();
+            Run($"advfirewall firewall add rule name=\"FarHand\" dir=in action=allow program=\"{exe}\" protocol=TCP localport={port} profile=private,domain");
+            Run($"advfirewall firewall add rule name=\"FarHand\" dir=in action=allow program=\"{exe}\" protocol=UDP localport={Discovery.Port} profile=private,domain");
         }
         catch (Exception ex) { Log.Write("방화벽 규칙 실패: " + ex.Message); }
     }
-    public static void Remove() { try { Run("advfirewall firewall delete rule name=\"RemoteNow\""); } catch { } }
+    /// <summary>새 이름 · 옛 이름의 규칙을 모두</summary>
+    public static void Remove() { foreach (var n in new[] { "FarHand", "RemoteNow" }) try { Run($"advfirewall firewall delete rule name=\"{n}\""); } catch { } }
     static void Run(string a)
     {
         using var p = Process.Start(new ProcessStartInfo("netsh.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });

@@ -68,7 +68,7 @@ class ViewerActivity : Activity() {
         @JavascriptInterface fun download(path: String, name: String) { if (path.startsWith("/api/download/")) thread { fetch(path, safe(name)) } }
         /** 실험실: PC 클립보드 자동으로 받기 */
         @JavascriptInterface fun setClip(t: String) = runOnUiThread {
-            try { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RemoteNow", t)) } catch (_: Exception) { }
+            try { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("FarHand", t)) } catch (_: Exception) { }
         }
     }
 
@@ -108,7 +108,7 @@ class ViewerActivity : Activity() {
     }
 
     /** 같은 Wi-Fi: PC 주소 그대로. P2P: 웹사이트의 같은 화면이 WebRTC 로 PC 에 붙음 */
-    private fun startUrl(): String = intent.getStringExtra("p2p")?.let { "https://kgy9948.github.io/RemoteNow/app/?client=android#p2p=$it" } ?: "https://$addr/?client=android"
+    private fun startUrl(): String = intent.getStringExtra("p2p")?.let { "https://kgy9948.github.io/FarHand/app/?client=android#p2p=$it" } ?: "https://$addr/?client=android"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {

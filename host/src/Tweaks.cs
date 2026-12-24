@@ -234,7 +234,7 @@ public static class KeepAwake
             if (on == _on) return;
             if (_h == IntPtr.Zero)
             {
-                var ctx = new ReasonContext { Version = 0, Flags = 1 /* POWER_REQUEST_CONTEXT_SIMPLE_STRING */, Reason = "RemoteNow: remote session" };
+                var ctx = new ReasonContext { Version = 0, Flags = 1 /* POWER_REQUEST_CONTEXT_SIMPLE_STRING */, Reason = "FarHand: remote session" };
                 _h = PowerCreateRequest(ref ctx);
                 if (_h == IntPtr.Zero || _h == new IntPtr(-1)) { _h = IntPtr.Zero; Log.Write("절전 막기 요청을 만들지 못함"); return; }
             }

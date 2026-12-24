@@ -30,6 +30,8 @@ public sealed class Config
     public string Language { get; set; } = "auto";
     /// <summary>앱을 켤 때 부팅 애니메이션 보기</summary>
     public bool BootAnim { get; set; } = true;
+    /// <summary>업데이트한 뒤 다시 켜기</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("update.relaunch")] public bool Relaunch { get; set; } = true;
     /// <summary>받은 파일 폴더 (비우면 다운로드\RemoteNow)</summary>
     public string DownloadDir { get; set; } = "";
     /// <summary>서비스 모드: 설치한 사용자 (파이프 접근 · 다운로드 폴더 · FFmpeg 찾기)</summary>
@@ -59,7 +61,25 @@ public sealed class Config
     public bool Lab(string key) { var l = Labs; return l != null && l.TryGetValue(key, out var v) && v; }
 
     /// <summary>설정 폴더. exe 옆에 portable.txt 가 있으면 exe 옆 data 폴더 (포터블)</summary>
-    public static string Dir = PortableDir() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteNow");
+    public static string Dir { get => _dir ??= FindDir(); set => _dir = value; }
+    static string _dir;
+    /// <summary>이름이 바뀌기 전(RemoteNow) 설정 · 페어링 · 인증서를 처음 켤 때 새 폴더로 옮김. 서비스 쪽(ProgramData\RemoteNow)은 그대로 둠</summary>
+    static string FindDir()
+    {
+        var p = PortableDir(); if (p != null) return p;
+        return NowKit.TakeOver.Folder(OldDir, NewDir);
+    }
+    public static string OldDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RemoteNow");
+    public static string NewDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FarHand");
+    /// <summary>FFmpeg · 웹 화면 자료: 옛 폴더가 있으면 옮기지 않고 그대로 씀 (서비스가 그 안의 ffmpeg.exe 를 경로로 기억하고 있음)</summary>
+    public static string LocalDir
+    {
+        get
+        {
+            string l = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), old = Path.Combine(l, "RemoteNow"), now = Path.Combine(l, "FarHand");
+            return !Directory.Exists(now) && Directory.Exists(old) ? old : now;
+        }
+    }
     public static bool IsPortable => PortableDir() != null;
     static string PortableDir()
     {

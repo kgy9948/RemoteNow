@@ -10,7 +10,7 @@ namespace RemoteNow;
 public sealed class MainWindow : Form
 {
     public static readonly Color Bg = Color.FromArgb(20, 22, 27), Panel2 = Color.FromArgb(30, 33, 40), Line = Color.FromArgb(48, 52, 62),
-        Fg = Color.FromArgb(236, 238, 242), Sub = Color.FromArgb(150, 156, 170), Accent = Color.FromArgb(46, 139, 255), Warn = Color.FromArgb(255, 180, 60), Bad = Color.FromArgb(255, 95, 95), Good = Color.FromArgb(70, 200, 130);
+        Fg = Color.FromArgb(236, 238, 242), Sub = Color.FromArgb(150, 156, 170), Accent = Color.FromArgb(162, 134, 228), OnAccent = Color.FromArgb(16, 17, 20), Warn = Color.FromArgb(255, 180, 60), Bad = Color.FromArgb(255, 95, 95), Good = Color.FromArgb(70, 200, 130);
     readonly ICore _core;
     readonly NotifyIcon _tray;
     readonly Panel _nav = new() { Dock = DockStyle.Left, Width = 176, BackColor = Color.FromArgb(16, 17, 21) };
@@ -27,11 +27,11 @@ public sealed class MainWindow : Form
         NoFlicker.CloakUntilPainted(this);   // 처음 뜰 때 검은 화면 · 반쯤 그린 모습 안 보이게
         _core = core; _startHidden = startHidden;
         DoubleBuffered = true;
-        Text = "RemoteNow"; BackColor = Bg; ForeColor = Fg; Font = new Font(UiFont, 10f);
+        Text = "FarHand"; BackColor = Bg; ForeColor = Fg; Font = new Font(UiFont, 10f);
         try { Icon = new Icon(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")); } catch { }
         ClientSize = new Size(900, 640); MinimumSize = new Size(760, 520); StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_body); Controls.Add(_nav);
-        var logo = new Label { Text = "RemoteNow", Font = new Font(UiFont, 14f, FontStyle.Bold), ForeColor = Fg, AutoSize = false, Height = 64, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
+        var logo = new Label { Text = "FarHand", Font = new Font(UiFont, 14f, FontStyle.Bold), ForeColor = Fg, AutoSize = false, Height = 64, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
         var navList = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10, 4, 10, 0) };
         _nav.Controls.Add(navList); _nav.Controls.Add(logo);
         foreach (var (id, label) in new[] { ("home", T("이 PC")), ("connect", T("다른 PC 조작")), ("devices", T("기기")), ("settings", T("설정")), ("about", T("정보")) })
@@ -40,7 +40,7 @@ public sealed class MainWindow : Form
             b.Click += (s, e) => Show(id);
             _navBtns[id] = b; navList.Controls.Add(b);
         }
-        _tray = new NotifyIcon { Icon = Icon, Text = "RemoteNow", Visible = true, ContextMenuStrip = new ContextMenuStrip() }; NoFlicker.KeepTrayIcon(_tray);
+        _tray = new NotifyIcon { Icon = Icon, Text = "FarHand", Visible = true, ContextMenuStrip = new ContextMenuStrip() }; NoFlicker.KeepTrayIcon(_tray);
         _tray.ContextMenuStrip.Items.Add(T("열기"), null, (s, e) => Reveal());
         _tray.ContextMenuStrip.Items.Add(T("새 PIN"), null, (s, e) => { _core.NewPin(); Reveal(); });
         _tray.ContextMenuStrip.Items.Add(T("모든 연결 끊기"), null, (s, e) => _core.Kick(null));
@@ -86,10 +86,10 @@ public sealed class MainWindow : Form
         if (_lastSessions >= 0 && n > _lastSessions)
         {
             var s = st.Sessions.OrderByDescending(x => x.Since).First();
-            _tray.ShowBalloonTip(3000, "RemoteNow", string.Format(T("{0} 이(가) 이 PC 에 연결함 ({1})"), s.Device, s.Ip), ToolTipIcon.Info);
+            _tray.ShowBalloonTip(3000, "FarHand", string.Format(T("{0} 이(가) 이 PC 에 연결함 ({1})"), s.Device, s.Ip), ToolTipIcon.Info);
         }
         _lastSessions = n;
-        _tray.Text = n > 0 ? string.Format(T("RemoteNow · {0}대 연결 중"), n) : "RemoteNow";
+        _tray.Text = n > 0 ? string.Format(T("FarHand · {0}대 연결 중"), n) : "FarHand";
         if (Visible && PageStatus(_page, st) != _pageStatus)
             Show(_page, keepScroll: true, status: st);
         else if (Visible && _page == "home")
@@ -170,7 +170,7 @@ public sealed class MainWindow : Form
     }
     public static Button Btn(string t, EventHandler click, bool primary = false)
     {
-        var b = new Button { Text = t, AutoSize = true, Height = 34, FlatStyle = FlatStyle.Flat, ForeColor = primary ? Color.White : Fg, BackColor = primary ? Accent : Panel2, Cursor = Cursors.Hand, Padding = new Padding(10, 2, 10, 2), Margin = new Padding(0, 4, 8, 4) };
+        var b = new Button { Text = t, AutoSize = true, Height = 34, FlatStyle = FlatStyle.Flat, ForeColor = primary ? OnAccent : Fg, BackColor = primary ? Accent : Panel2, Cursor = Cursors.Hand, Padding = new Padding(10, 2, 10, 2), Margin = new Padding(0, 4, 8, 4) };
         b.FlatAppearance.BorderColor = primary ? Accent : Line; b.Click += click; return b;
     }
     /// <summary>어두운 드롭다운 (기본 ComboBox 는 닫힌 칸이 흰색으로 그려짐)</summary>
@@ -233,14 +233,14 @@ public sealed class MainWindow : Form
         if (!boot && (ServiceSetup.Installed || Config.Load().RunMode == "boottask"))
         {
             P(T("부팅 실행이 등록되어 있지만 지금 돌고 있지 않습니다 (업데이트 · 삭제로 파일이 바뀌었을 수 있음). 다시 등록하세요."), Bad);
-            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!ServiceSetup.RunElevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); else Restart("--tray"); }, true));
+            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!ServiceSetup.RunElevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); else Restart("--tray"); }, true));
         }
         else if (!boot) Row(Btn(T("로그인 화면부터 켜기 (UAC)"), (s, e) => ApplyMode("boottask"), true));
         if (st.NoPin) P(T("⚠ PIN 없이 바로 연결이 켜져 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 PIN 없이 이 PC 를 조작할 수 있습니다. (설정 › 보안 에서 끄기)"), Bad);
         if (st.Mode == "system" && !string.IsNullOrEmpty(st.Version) && st.Version != Program.Version)
         {
             P(string.Format(T("서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인)."), st.Version, Program.Version), Warn);
-            Row(Btn(T("서비스 업데이트"), (s, e) => { if (!ServiceSetup.RunElevated(Config.Load().RunMode == "boottask" ? "--install-boottask" : "--install-service")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); }, true));
+            Row(Btn(T("서비스 업데이트"), (s, e) => { if (!ServiceSetup.RunElevated(Config.Load().RunMode == "boottask" ? "--install-boottask" : "--install-service")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); }, true));
         }
         if (st.Mode != "system" && string.IsNullOrEmpty(st.Ffmpeg))
         {
@@ -252,7 +252,7 @@ public sealed class MainWindow : Form
         _pinLeft = Inline("", Sub, 9.5f);
         var r = Row(_pinLabel, _pinLeft, Btn(T("새 PIN"), (s, e) => { _core.NewPin(); Show("home", true); }));
         UpdatePinLabel(st);
-        P(T("폰 · 태블릿 앱, 다른 PC 의 RemoteNow, 또는 웹 브라우저에서 아래 주소로 들어가 PIN 을 넣으면 연결됩니다. PIN 은 10분 동안 한 번만 쓸 수 있습니다."));
+        P(T("폰 · 태블릿 앱, 다른 PC 의 FarHand, 또는 웹 브라우저에서 아래 주소로 들어가 PIN 을 넣으면 연결됩니다. PIN 은 10분 동안 한 번만 쓸 수 있습니다."));
         Sec(T("접속 주소"));
         foreach (var a in st.Addresses)
         {
@@ -288,7 +288,7 @@ public sealed class MainWindow : Form
         b.Enabled = false;
         var prog = new Progress<int>(p => b.Text = $"{T("받는 중")} {p}%");
         try { var exe = await FfmpegDownloader.DownloadAsync(prog); (_core as Core)?.Stream.ResetEncoders(); Show("home"); }
-        catch (Exception ex) { b.Enabled = true; b.Text = T("FFmpeg 받기"); MessageBox.Show(this, T("받지 못했습니다: ") + ex.Message, "RemoteNow"); }
+        catch (Exception ex) { b.Enabled = true; b.Text = T("FFmpeg 받기"); MessageBox.Show(this, T("받지 못했습니다: ") + ex.Message, "FarHand"); }
     }
 
     // ── 다른 PC 조작 (Windows 클라이언트) ──
@@ -296,7 +296,7 @@ public sealed class MainWindow : Form
     {
         var cfg = Config.Load();
         H(T("다른 PC 조작"));
-        P(T("다른 PC 에서 RemoteNow 가 켜져 있으면 주소(같은 Wi-Fi 의 IP 또는 Tailscale 주소)로 연결합니다. 처음 연결할 때 그 PC 화면의 PIN 을 넣습니다."));
+        P(T("다른 PC 에서 FarHand 가 켜져 있으면 주소(같은 Wi-Fi 의 IP 또는 Tailscale 주소)로 연결합니다. 처음 연결할 때 그 PC 화면의 PIN 을 넣습니다."));
         var box = new TextBox { Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Font = new Font(UiFont, 11f), Margin = new Padding(0, 6, 8, 0), PlaceholderText = "192.168.0.10  ·  100.x.y.z  ·  pc-name" };
         Row(box, Btn(T("연결"), (s, e) => Connect(box.Text), true));
         box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Connect(box.Text); } };
@@ -393,11 +393,11 @@ public sealed class MainWindow : Form
         {
             if (bootCb.Checked == BootReady()) return;
             if (bootCb.Checked) ApplyMode("boottask");
-            else if (MessageBox.Show(this, T("끄면 PC 를 다시 켰을 때 로그인하기 전까지 원격으로 연결할 수 없습니다. 끌까요? (UAC 확인)"), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK) ApplyMode("admin");
+            else if (MessageBox.Show(this, T("끄면 PC 를 다시 켰을 때 로그인하기 전까지 원격으로 연결할 수 없습니다. 끌까요? (UAC 확인)"), "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK) ApplyMode("admin");
             else bootCb.Checked = true;
         };
         _flow.Controls.Add(bootCb);
-        P(T("Windows 가 켜지면 작업 스케줄러(SYSTEM)가 RemoteNow 를 먼저 실행하고, 로그인 화면이 뜨면 거기에 바로 붙습니다. 폰 · 다른 PC 에서 PC 가 켜진 것을 찾아 연결해 로그인할 수 있습니다. 위 '실행 방식' 의 '관리자 + 작업 스케줄러' 와 같습니다."), indent: 20);
+        P(T("Windows 가 켜지면 작업 스케줄러(SYSTEM)가 FarHand 를 먼저 실행하고, 로그인 화면이 뜨면 거기에 바로 붙습니다. 폰 · 다른 PC 에서 PC 가 켜진 것을 찾아 연결해 로그인할 수 있습니다. 위 '실행 방식' 의 '관리자 + 작업 스케줄러' 와 같습니다."), indent: 20);
 
         Sec(T("보안"));
         var noPin = new CheckBox { Text = T("PIN 없이 바로 연결 (같은 Wi-Fi · Tailscale 에서만)"), Checked = st.NoPin, AutoSize = true, ForeColor = st.NoPin ? Bad : Fg, Font = new Font(UiFont, 10f) };
@@ -416,7 +416,7 @@ public sealed class MainWindow : Form
         upnp.CheckedChanged += (s, e) =>
         {
             if (upnp.Checked == _core.GetStatus().Upnp) return;
-            if (upnp.Checked && !SystemWarning(T("공유기에 포트 자동으로 열기"), string.Format(T("공유기(UPnP)에 TCP {0} 번 포트를 열어, 포트포워딩을 직접 하지 않아도 인터넷 어디서나 이 PC 에 접속할 수 있게 합니다.\n\n· 인터넷의 누구든 이 PC 의 RemoteNow 접속 화면까지는 닿을 수 있습니다. 연결하려면 그래도 PIN (또는 페어링)이 필요합니다.\n· 'PIN 없이 바로 연결' 은 인터넷 연결에는 적용되지 않습니다.\n· 공유기에서 UPnP 가 꺼져 있거나 통신사가 CGNAT 를 쓰면 열리지 않습니다 (상태에 이유가 나옴).\n\n끄기 · 앱을 끝낼 때 · 앱을 지울 때 공유기에서 포트를 닫습니다."), st.Port), T("이해했고 켭니다"), T("🌐 인터넷에 열기"))) { upnp.Checked = false; return; }
+            if (upnp.Checked && !SystemWarning(T("공유기에 포트 자동으로 열기"), string.Format(T("공유기(UPnP)에 TCP {0} 번 포트를 열어, 포트포워딩을 직접 하지 않아도 인터넷 어디서나 이 PC 에 접속할 수 있게 합니다.\n\n· 인터넷의 누구든 이 PC 의 FarHand 접속 화면까지는 닿을 수 있습니다. 연결하려면 그래도 PIN (또는 페어링)이 필요합니다.\n· 'PIN 없이 바로 연결' 은 인터넷 연결에는 적용되지 않습니다.\n· 공유기에서 UPnP 가 꺼져 있거나 통신사가 CGNAT 를 쓰면 열리지 않습니다 (상태에 이유가 나옴).\n\n끄기 · 앱을 끝낼 때 · 앱을 지울 때 공유기에서 포트를 닫습니다."), st.Port), T("이해했고 켭니다"), T("🌐 인터넷에 열기"))) { upnp.Checked = false; return; }
             _core.SetUpnp(upnp.Checked);
             Show("settings", true);
         };
@@ -436,7 +436,7 @@ public sealed class MainWindow : Form
         _flow.Controls.Add(p2p);
         if (st.P2p && !string.IsNullOrEmpty(st.P2pCode))
         {
-            string url = "https://kgy9948.github.io/RemoteNow/app/#p2p=" + st.P2pCode;
+            string url = "https://kgy9948.github.io/FarHand/app/#p2p=" + st.P2pCode;
             P(string.IsNullOrEmpty(st.P2pState) ? T("중계에 연결하는 중…") : st.P2pState, st.P2pState != null && st.P2pState.Contains("P2P") ? Good : Warn, indent: 20);
             P(T("폰 앱은 같은 Wi-Fi 에서 한 번 연결하면 코드를 저장해 두고, 밖에서는 자동으로 P2P 로 붙습니다. 다른 기기 · 브라우저는 아래 QR 을 찍거나 링크를 여세요."), indent: 20);
             try
@@ -448,7 +448,7 @@ public sealed class MainWindow : Form
             }
             catch { }
             Row(Btn(T("링크 복사"), (s, e) => Clipboard.SetText(url)), Btn(T("코드만 복사"), (s, e) => Clipboard.SetText(st.P2pCode)),
-                Btn(T("새 코드"), (s, e) => { if (MessageBox.Show(this, T("새 연결 코드를 만들까요? 옛 코드로는 더 이상 연결할 수 없고, 기기들은 같은 Wi-Fi 에서 다시 한 번 연결하거나 새 코드를 넣어야 합니다."), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) { _core.SetP2p(true, true); Show("settings", true); } }));
+                Btn(T("새 코드"), (s, e) => { if (MessageBox.Show(this, T("새 연결 코드를 만들까요? 옛 코드로는 더 이상 연결할 수 없고, 기기들은 같은 Wi-Fi 에서 다시 한 번 연결하거나 새 코드를 넣어야 합니다."), "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) { _core.SetP2p(true, true); Show("settings", true); } }));
         }
 
         Sec(T("Windows 시작 시"));
@@ -479,7 +479,7 @@ public sealed class MainWindow : Form
         var lang = Combo(200);
         lang.Items.AddRange(new object[] { T("자동"), "한국어", "English" });
         lang.SelectedIndex = cfg.Language switch { "ko" => 1, "en" => 2, _ => 0 };
-        lang.SelectedIndexChanged += (s, e) => { var c = Config.Load(); c.Language = new[] { "auto", "ko", "en" }[lang.SelectedIndex]; c.Save(); MessageBox.Show(this, T("다시 시작하면 적용됩니다."), "RemoteNow"); };
+        lang.SelectedIndexChanged += (s, e) => { var c = Config.Load(); c.Language = new[] { "auto", "ko", "en" }[lang.SelectedIndex]; c.Save(); MessageBox.Show(this, T("다시 시작하면 적용됩니다."), "FarHand"); };
         Row(lang);
         var boot = new CheckBox { Text = T("앱을 켤 때 부팅 애니메이션 보기"), Checked = NowBoot.Wanted, AutoSize = true, ForeColor = Fg };
         boot.CheckedChanged += (s, e) => NowBoot.Wanted = boot.Checked;
@@ -494,7 +494,7 @@ public sealed class MainWindow : Form
             var cb = new CheckBox { Text = "🧪 " + title + (system != null ? "  ⚙" : ""), Checked = st.Labs != null && st.Labs.TryGetValue(key, out var v) && v, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
             cb.CheckedChanged += (s, e) =>
             {
-                if (cb.Checked && confirm != null && MessageBox.Show(this, confirm, "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { cb.Checked = false; return; }
+                if (cb.Checked && confirm != null && MessageBox.Show(this, confirm, "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { cb.Checked = false; return; }
                 if (cb.Checked && system != null && !SystemWarning(title, system)) { cb.Checked = false; return; }
                 _core.SetLab(key, cb.Checked);
             };
@@ -514,10 +514,10 @@ public sealed class MainWindow : Form
         if (!string.IsNullOrEmpty(st.LabError)) P(T("마지막 오류: ") + st.LabError, Bad, indent: 20);
         Row(Btn(T("실험실 › 모두 되돌리기"), (s, e) =>
         {
-            if (MessageBox.Show(this, T("실험 기능을 모두 끄고, 실험실이 바꿔 둔 Windows 설정을 원래 값으로 되돌릴까요?"), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (MessageBox.Show(this, T("실험 기능을 모두 끄고, 실험실이 바꿔 둔 Windows 설정을 원래 값으로 되돌릴까요?"), "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             _core.RevertLabs();
             var after = _core.GetStatus();
-            MessageBox.Show(this, string.IsNullOrEmpty(after.LabError) ? T("모두 되돌렸습니다.") : T("일부를 되돌리지 못했습니다: ") + after.LabError, "RemoteNow");
+            MessageBox.Show(this, string.IsNullOrEmpty(after.LabError) ? T("모두 되돌렸습니다.") : T("일부를 되돌리지 못했습니다: ") + after.LabError, "FarHand");
             Show("settings", true);
         }));
     }
@@ -534,7 +534,7 @@ public sealed class MainWindow : Form
 
     /// <summary>PIN 없이 연결을 켤 때: 위험을 크게 보여 주고 '위험을 알고 켭니다' 를 눌러야 켬</summary>
     bool NoPinWarning() => NoPinWarning1() && MessageBox.Show(this, T("마지막 확인: 정말 PIN 없이 연결을 켤까요?\n\n이 PC 와 같은 망에 있는 모든 기기가 PIN 없이 이 PC 를 조작할 수 있게 됩니다. 믿을 수 있는 집 네트워크에서만 켜세요."),
-        "RemoteNow · " + T("보안 경고 (2/2)"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        "FarHand · " + T("보안 경고 (2/2)"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     bool NoPinWarning1() => SystemWarning(T("PIN 없이 바로 연결"),
         T("⚠ 보안이 크게 약해집니다.\n\n· 같은 Wi-Fi · 같은 공유기 · Tailscale 에 있는 누구든, PIN 없이 이 PC 화면을 보고 마우스 · 키보드를 조작할 수 있습니다.\n· 실행 방식이 '관리자 + 서비스 / 작업 스케줄러' 면 로그인 화면 · UAC · 관리자 창까지 조작할 수 있습니다.\n· 카페 · 학교 · 회사 · 공용 Wi-Fi 에서는 절대 켜지 마세요.\n\n인터넷(공인 IP)에서 오는 연결은 그래도 PIN 이 필요합니다. 연결한 기기는 '기기' 목록에 남고, 언제든 이 스위치를 끄면 다시 PIN 이 필요합니다."),
         T("위험을 알고 계속"), T("🔓 보안 경고 (1/2)"));
@@ -563,20 +563,20 @@ public sealed class MainWindow : Form
         if (mode == "service" || mode == "boottask")
         {
             string arg = mode == "service" ? "--install-service" : "--install-boottask";
-            if (MessageBox.Show(this, T("RemoteNow 를 Windows 서비스(SYSTEM)로 등록합니다. UAC 확인 창이 한 번 뜹니다.\n\n등록하면 이 PC 를 페어링한 기기는 UAC · 잠금 화면 · 모든 관리자 창까지 조작할 수 있습니다. 믿는 기기만 페어링하세요."), "RemoteNow", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { Show("settings"); return; }
-            if (!ServiceSetup.RunElevated(arg)) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "RemoteNow"); Show("settings"); return; }
+            if (MessageBox.Show(this, T("FarHand 를 Windows 서비스(SYSTEM)로 등록합니다. UAC 확인 창이 한 번 뜹니다.\n\n등록하면 이 PC 를 페어링한 기기는 UAC · 잠금 화면 · 모든 관리자 창까지 조작할 수 있습니다. 믿는 기기만 페어링하세요."), "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { Show("settings"); return; }
+            if (!ServiceSetup.RunElevated(arg)) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); Show("settings"); return; }
             Startup.SetRun(true);
             if (Startup.TaskExists) ElevatedTask(false);
             Restart("--tray");
             return;
         }
-        if ((ServiceSetup.Installed || BootTask.Exists) && !ServiceSetup.RunElevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "RemoteNow"); Show("settings"); return; }
+        if ((ServiceSetup.Installed || BootTask.Exists) && !ServiceSetup.RunElevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "FarHand"); Show("settings"); return; }
         cfg = Config.Load();
         cfg.RunMode = mode; cfg.Save();
         if (mode == "admin")
         {
             Startup.SetRun(false);
-            if (!ElevatedTask(true)) { MessageBox.Show(this, T("관리자 작업을 등록하지 못했습니다 (UAC 를 취소했거나 오류)."), "RemoteNow"); }
+            if (!ElevatedTask(true)) { MessageBox.Show(this, T("관리자 작업을 등록하지 못했습니다 (UAC 를 취소했거나 오류)."), "FarHand"); }
             if (!Native.IsAdmin) RestartElevated(); else Show("settings");
         }
         else
@@ -608,7 +608,7 @@ public sealed class MainWindow : Form
             Process.Start(new ProcessStartInfo(Environment.ProcessPath, $"--wait-pid {Environment.ProcessId}") { UseShellExecute = true, Verb = "runas" });
             _exiting = true; Close();
         }
-        catch { MessageBox.Show(this, T("관리자 권한으로 다시 시작하지 못했습니다 (UAC 취소)."), "RemoteNow"); }
+        catch { MessageBox.Show(this, T("관리자 권한으로 다시 시작하지 못했습니다 (UAC 취소)."), "FarHand"); }
     }
 
     void Restart(string args)
@@ -623,14 +623,14 @@ public sealed class MainWindow : Form
     void FirstRun()
     {
         var st = _core.GetStatus(); var cfg = Config.Load();
-        using var f = new Form { Text = T("RemoteNow 처음 설정"), BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 10f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+        using var f = new Form { Text = T("FarHand 처음 설정"), BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 10f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
             StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, ClientSize = new Size(620, 600), Padding = new Padding(22) };
         f.HandleCreated += (s, e) => DarkTitle(f);
         var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
         Label L(string t, Color c, float size = 10f, bool bold = false, int top = 0) => new() { Text = t, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = c, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, top, 0, 4) };
         RadioButton R(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(6, 2, 0, 2) };
         CheckBox C(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(6, 2, 0, 2) };
-        flow.Controls.Add(L(T("RemoteNow 를 어떻게 쓸지 정합니다. 나중에 설정에서 언제든 바꿀 수 있습니다."), Sub));
+        flow.Controls.Add(L(T("FarHand 를 어떻게 쓸지 정합니다. 나중에 설정에서 언제든 바꿀 수 있습니다."), Sub));
 
         flow.Controls.Add(L(T("1. 이 PC 의 이름"), Fg, 11f, true, 12));
         var name = new TextBox { Text = st.Name ?? cfg.HostName, Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(6, 2, 0, 2) };
@@ -683,20 +683,24 @@ public sealed class MainWindow : Form
 
     void BuildAbout()
     {
-        H("RemoteNow " + Program.Version);
+        H("FarHand " + Program.Version);
         P(T("터치 · 트랙패드 · 제스처로 다루는 원격 데스크톱. 같은 Wi-Fi 나 Tailscale 로 PC 에 직접 연결합니다 (중계 서버 없음)."), Fg);
         P(T("이 앱은 Claude Code (AI) 로 만들었습니다. 소스는 GitHub 에 공개되어 있습니다 (MIT)."));
-        Row(Btn("GitHub", (s, e) => Open("https://github.com/kgy9948/RemoteNow")), Btn(T("웹사이트"), (s, e) => Open("https://kgy9948.github.io/RemoteNow/")), Btn(T("업데이트 확인"), (s, e) => CheckUpdate()));
+        Row(Btn("GitHub", (s, e) => Open("https://github.com/kgy9948/FarHand")), Btn(T("웹사이트"), (s, e) => Open("https://kgy9948.github.io/FarHand/")), Btn(T("업데이트 확인"), (s, e) => CheckUpdate()));
+        var again = new CheckBox { Text = T("업데이트한 뒤 다시 켜기"), Checked = Config.Load().Relaunch, AutoSize = true, ForeColor = Fg };
+        again.CheckedChanged += (s, e) => { var c = Config.Load(); c.Relaunch = again.Checked; c.Save(); if (_core is Core k) k.Cfg.Relaunch = again.Checked; };
+        Row(again);
+        P(T("끄면 새 버전을 설치만 합니다. 이 PC 에 다시 원격으로 연결하려면 FarHand 를 직접 켜야 합니다."));
         Sec(T("문의 · 후원"));
         Row(Btn(T("버그 리포트"), (s, e) => NamuLabs.SupportCore.ShowBugReport(this, new NamuLabs.SupportInfo
             {
-                App = "RemoteNow", Version = Program.Version, ReportDir = Path.Combine(Config.Dir, "reports"),
+                App = "FarHand", Version = Program.Version, ReportDir = Path.Combine(Config.Dir, "reports"),
                 Files = { Path.Combine(Config.Dir, "host.log"), Path.Combine(Program.ServiceDir, "host.log"), Path.Combine(Config.Dir, "config.json") },
-                English = I18n.English, Dark = Fg.GetBrightness() > 0.5f, Accent = Color.FromArgb(46, 139, 255)
+                English = I18n.English, Dark = Fg.GetBrightness() > 0.5f, Accent = Accent
             })),
             Btn(T("이메일"), (s, e) => NamuLabs.SupportCore.OpenEmail()), Btn("X", (s, e) => NamuLabs.SupportCore.OpenX()), Btn(T("후원"), (s, e) => NamuLabs.SupportCore.OpenDonate()));
         Sec(T("화면 · 입력 엔진"));
-        P(T("화면 스트리밍(FFmpeg · 하드웨어 H.264)과 입력 주입은 DeckNow 에서 가져왔습니다. FFmpeg 는 따로 받습니다 (GPL, BtbN 빌드)."));
+        P(T("화면 스트리밍(FFmpeg · 하드웨어 H.264)과 입력 주입은 TapDeck 에서 가져왔습니다. FFmpeg 는 따로 받습니다 (GPL, BtbN 빌드)."));
     }
 
     static void Open(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
@@ -704,9 +708,9 @@ public sealed class MainWindow : Form
     /// <summary>업데이트 창: 확인 → 달라진 점 → 받기 → 설치 → 다시 열기 (앱 안에서)</summary>
     void CheckUpdate() => NamuLabs.UpdateCore.Show(this, new NamuLabs.UpdateInfo
     {
-        App = "RemoteNow", Version = Program.Version, Portable = Config.IsPortable, English = I18n.English, Dark = Fg.GetBrightness() > 0.5f, Accent = Color.FromArgb(46, 139, 255), Font = new Font(UiFont, 9.5f),
-        Note = T("설치하는 동안 이 PC 로 들어온 원격 연결이 끊깁니다. RemoteNow 가 다시 열리면 바로 다시 연결할 수 있고, PIN · 기억한 기기는 그대로입니다. 멀리서 접속 중이라면 권한 창(UAC)이 원격 화면에 보이는지 먼저 확인하세요."),
-        Quit = () => { _exiting = true; Close(); Application.ExitThread(); }
+        App = "FarHand", Version = Program.Version, Portable = Config.IsPortable, English = I18n.English, Dark = Fg.GetBrightness() > 0.5f, Accent = Accent, Font = new Font(UiFont, 9.5f),
+        Note = T("설치하는 동안 이 PC 로 들어온 원격 연결이 끊깁니다. FarHand 가 다시 열리면 바로 다시 연결할 수 있고, PIN · 기억한 기기는 그대로입니다. 멀리서 접속 중이라면 권한 창(UAC)이 원격 화면에 보이는지 먼저 확인하세요."),
+        Quit = () => { _exiting = true; Close(); Application.ExitThread(); }, Relaunch = Config.Load().Relaunch
     });
 }
 

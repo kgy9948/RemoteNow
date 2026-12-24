@@ -1,4 +1,22 @@
-# RemoteNow 변경 기록 · Changelog
+# FarHand 변경 기록 · Changelog
+
+## 1.7.0 (2026-12-25) — 새 이름 FarHand · New name: FarHand
+- **이름이 FarHand 로 바뀌었습니다** (옛 이름 RemoteNow). 설정과 기록은 그대로 이어집니다. 페어링한 기기, 인증서, 로그인 화면부터 켜 두는 설정도 그대로라서 다시 연결하지 않아도 됩니다. 옛 이름의 앱에서도 계속 연결됩니다.
+- 관리자 서비스나 부팅 실행을 쓰고 있으면 업데이트하는 동안에도 원격 연결이 켜져 있습니다. 앱 첫 화면에 **서비스 업데이트** 단추가 보이면 눌러 주세요 (UAC 한 번).
+- **새 아이콘 · 시작 화면 · 색**: 아이콘과 시작 애니메이션을 새로 그리고, 버튼과 강조 색을 맞췄습니다 (Windows · Android · 웹 화면).
+- **업데이트한 뒤 다시 켜기**: 업데이트가 끝나면 앱을 다시 열지 고를 수 있습니다. Android 는 다시 여는 것이 막혀 있으면 알림으로 알려 줍니다.
+- **명령줄** (Windows): `FarHand.exe status` 로 상태를 봅니다. `--json` 을 붙이면 다른 프로그램이 읽기 좋은 한 줄로 답합니다.
+- 지금 쓰는 포트를 이 PC 의 다른 NAMU.LABS 앱에게 알려 줍니다 (서비스로 돌 때는 빼고).
+- 관리자나 서비스로 쓰지 않으면 Windows 방화벽이 새 이름의 앱을 허용할지 한 번 물을 수 있습니다.
+
+---
+- **RemoteNow is now called FarHand.** Settings and history carry over, with your paired devices, the certificate and the start-at-sign-in-screen option, so nothing has to be paired again. Devices with the old app can still connect.
+- If you use the administrator service or start-up at boot, remote access stays on during the update. When the first page shows **Update service**, press it (one UAC prompt).
+- **New icon, start animation and colours** on Windows, Android and the web page.
+- **Reopen after updating**: choose whether the app opens again when an update is finished. Android shows a notification when reopening is blocked.
+- **Command line** (Windows): `FarHand.exe status` shows the state; add `--json` for a one-line answer that other programs can read.
+- It tells other NAMU.LABS apps on this PC which port it uses (not while it runs as a service).
+- If you don't run it as administrator or as a service, Windows Firewall may ask once whether to allow the app under its new name.
 
 ## 1.6.0 (2026-12-22) — 부팅 애니메이션 · Startup animation
 - **앱을 켤 때 짧은 부팅 애니메이션**: 모니터가 그려지고 포인터가 들어와 연결됩니다. 이어서 로고 자리에서 원이 열리며 바로 앱 화면이 나옵니다 (약 1.5초)

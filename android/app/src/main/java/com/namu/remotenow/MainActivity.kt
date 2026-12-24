@@ -30,7 +30,7 @@ class MainActivity : Activity() {
     private val fg = Color.rgb(236, 238, 242)
     private val sub = Color.rgb(150, 156, 170)
     private val card = Color.rgb(30, 33, 40)
-    private val accent = Color.rgb(46, 139, 255)
+    private val accent = Color.rgb(162, 134, 228)
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private fun bg(c: Int, r: Int = 14) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -38,12 +38,12 @@ class MainActivity : Activity() {
         text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
     }
     private fun button(s: String, primary: Boolean = false, onClick: () -> Unit) = Button(this).apply {
-        text = s; isAllCaps = false; setTextColor(if (primary) Color.WHITE else fg); background = bg(if (primary) accent else card, 12)
+        text = s; isAllCaps = false; setTextColor(if (primary) Color.rgb(16, 17, 20) else fg); background = bg(if (primary) accent else card, 12)
         setPadding(dp(16), dp(10), dp(16), dp(10)); setOnClickListener { onClick() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState); AfterUpdate.seen(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(28), dp(20), dp(24)) }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(52), dp(52)))
@@ -69,12 +69,16 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> Updater.setAuto(this@MainActivity, on) }
         })
         root.addView(CheckBox(this).apply {
+            text = getString(R.string.upd_reopen); setTextColor(sub); isChecked = AfterUpdate.on(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> AfterUpdate.setOn(this@MainActivity, on) }
+        })
+        root.addView(CheckBox(this).apply {
             text = getString(R.string.boot_anim); setTextColor(sub); isChecked = NowBoot.wanted(this@MainActivity)
             setOnCheckedChangeListener { _, on -> NowBoot.setWanted(this@MainActivity, on) }
         })
         root.addView(text(getString(R.string.ai_note), 12f, sub).apply { setPadding(0, dp(28), 0, dp(6)) })
         root.addView(text(getString(R.string.get_host), 13f, accent).apply {
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kgy9948.github.io/RemoteNow/"))) }
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kgy9948.github.io/FarHand/"))) }
         })
         setContentView(ScrollView(this).apply { addView(root); isFillViewport = true })
         NowBoot.play(this, savedInstanceState, true)   // 이 앱은 항상 어두운 화면

@@ -116,7 +116,7 @@ object Hosts {
                     val p = DatagramPacket(buf, buf.size)
                     s.receive(p)
                     val j = JSONObject(String(p.data, 0, p.length))
-                    if (j.optString("app") != "RemoteNow") continue
+                    if (j.optString("app") !in listOf("RemoteNow", "FarHand")) continue
                     val ip = p.address.hostAddress ?: continue
                     val port = j.optInt("port", 48300)
                     val addr = if (port == 48300) "$ip:48300" else "$ip:$port"

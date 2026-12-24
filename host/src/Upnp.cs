@@ -11,7 +11,7 @@ namespace RemoteNow;
 
 public static class Upnp
 {
-    const string Desc = "RemoteNow";
+    const string Desc = "FarHand";
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(6) };
     static (string control, string service, IPAddress local)? _gw;
 

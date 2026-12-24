@@ -9,7 +9,7 @@ const CLIENT = Q.get('client') || 'web';
 
 // ── 언어 ──
 const EN = {
-  '기기 이름':'Device name','PC 화면의 PIN (6자리)':'PIN shown on the PC (6 digits)','연결':'Connect','PIN 은 그 PC 의 RemoteNow 창 › 이 PC 에 있습니다.':'The PIN is in RemoteNow on that PC › This PC.',
+  '기기 이름':'Device name','PC 화면의 PIN (6자리)':'PIN shown on the PC (6 digits)','연결':'Connect','PIN 은 그 PC 의 FarHand 창 › 이 PC 에 있습니다.':'The PIN is in FarHand on that PC › This PC.',
   '터치 마우스':'Touch mouse','터치':'Touch','트랙패드':'Trackpad','제스처':'Gesture','키보드':'Keyboard','특수 키':'Keys','소리':'Sound','클립보드':'Clipboard','파일 보내기':'Send file','마우스 잠금':'Lock mouse','전체 화면':'Full screen','설정':'Settings','끊기':'Disconnect',
   '기본 화질':'Default quality','낮음 (데이터 절약)':'Low (save data)','보통':'Medium','높음':'High','최고 (원본)':'Max (native)',
   '트랙패드 클릭':'Trackpad click','손가락 수 (1개 = 왼쪽, 2개 = 오른쪽, 3개 = 가운데)':'Finger count (1 = left, 2 = right, 3 = middle)','화면 좌우 (왼쪽 절반 = 왼쪽 클릭, 오른쪽 절반 = 오른쪽 클릭)':'Screen halves (left half = left click, right half = right click)',
@@ -17,12 +17,12 @@ const EN = {
   '에어 마우스 (기울여서 커서 이동)':'Air mouse (tilt to move)','에어 마우스 감도':'Air mouse speed','에어 마우스 방향 뒤집기':'Invert air mouse','화면 늘리기 (두 손가락으로 확대 · 이동)':'Zoom view (two-finger pinch · pan)',
   '이 기기 페어링 지우기':'Forget this pairing','닫기':'Close','여기에 쓴 글을 PC 클립보드로 보내거나, PC 클립보드 내용을 가져옵니다.':'Send this text to the PC clipboard, or fetch the PC clipboard.',
   'PC 로 보내기':'Send to PC','PC 에서 가져오기':'Get from PC','입력하기 (타이핑)':'Type it','왼쪽':'Left','오른쪽':'Right','스크롤':'Scroll','작업 관리자':'Task Manager',
-  '이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 RemoteNow 앱을 쓰세요.':'This browser cannot decode the screen (no WebCodecs). Use a recent Chrome, Edge, Samsung Internet or the RemoteNow app.',
+  '이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 FarHand 앱을 쓰세요.':'This browser cannot decode the screen (no WebCodecs). Use a recent Chrome, Edge, Samsung Internet or the FarHand app.',
   'PIN 이 틀렸습니다.':'Wrong PIN.','PIN 이 만료되어 새로 만들었습니다. PC 화면의 새 PIN 을 넣으세요.':'The PIN expired and a new one was made. Enter the new PIN from the PC.','너무 많이 틀려서 1분 동안 잠겼습니다.':'Too many wrong PINs: locked for 1 minute.','연결하지 못했습니다: ':'Could not connect: ',
-  '연결 중…':'Connecting…','다시 연결 중…':'Reconnecting…','화면을 기다리는 중…':'Waiting for the screen…','PC 에 FFmpeg 가 없어 화면을 보낼 수 없습니다. PC 의 RemoteNow 홈에서 FFmpeg 를 받으세요.':'The PC has no FFmpeg, so it cannot send the screen. Get FFmpeg on the PC (RemoteNow › This PC).',
-  'UAC · 잠금 화면 (보안 데스크톱) — 이 PC 의 RemoteNow 가 서비스 모드가 아니라서 보거나 조작할 수 없습니다.':'UAC / lock screen (secure desktop) — RemoteNow on this PC is not in service mode, so it cannot be seen or controlled.',
+  '연결 중…':'Connecting…','다시 연결 중…':'Reconnecting…','화면을 기다리는 중…':'Waiting for the screen…','PC 에 FFmpeg 가 없어 화면을 보낼 수 없습니다. PC 의 FarHand 홈에서 FFmpeg 를 받으세요.':'The PC has no FFmpeg, so it cannot send the screen. Get FFmpeg on the PC (FarHand › This PC).',
+  'UAC · 잠금 화면 (보안 데스크톱) — 이 PC 의 FarHand 가 서비스 모드가 아니라서 보거나 조작할 수 없습니다.':'UAC / lock screen (secure desktop) — FarHand on this PC is not in service mode, so it cannot be seen or controlled.',
   '보안 데스크톱 (UAC · 잠금 화면)':'Secure desktop (UAC · lock screen)','일반 권한: 관리자 권한 창은 조작되지 않습니다':'Normal rights: elevated windows cannot be controlled','관리자 권한':'Administrator','서비스 (SYSTEM)':'Service (SYSTEM)',
-  'PC 클립보드로 보냈습니다':'Sent to the PC clipboard','보냄: ':'Sent: ','보내는 중 ':'Sending ','보내지 못함: ':'Failed: ','PC 의 다운로드\\RemoteNow 폴더에 저장됩니다':'Saved in Downloads\\RemoteNow on the PC',
+  'PC 클립보드로 보냈습니다':'Sent to the PC clipboard','보냄: ':'Sent: ','보내는 중 ':'Sending ','보내지 못함: ':'Failed: ','PC 의 다운로드\\FarHand 폴더에 저장됩니다':'Saved in Downloads\\FarHand on the PC',
   '소리 켬':'Sound on','소리 끔':'Sound off','이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.':'Forget this pairing? You will need a PIN to connect again.',
   '↑ 작업 보기':'↑ Task view','↓ 바탕 화면':'↓ Desktop','← 뒤로':'← Back','→ 앞으로':'→ Forward','↓→ 창 전환':'↓→ Switch window','↑← 복사':'↑← Copy','↑→ 붙여넣기':'↑→ Paste','두 손가락 ↔ 탭 전환':'2 fingers ↔ switch tab','세 손가락 ↕ 볼륨':'3 fingers ↕ volume','누르고 끌기 = 커서 이동 · 탭 = 클릭':'drag = move cursor · tap = click',
   '에어 마우스를 쓰려면 기울기 센서 권한이 필요합니다':'The air mouse needs motion-sensor permission','기울기 센서가 없습니다':'No motion sensor',
@@ -41,9 +41,9 @@ const EN = {
   '자동 화질':'Auto quality','화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.':'Lowers the quality when the screen lags or the connection is slow, and raises it again once stable.',
   'PC 클립보드 자동으로 받기':'Receive the PC clipboard automatically','PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.':'Text you copy on the PC is copied to this device\'s clipboard too.',
   'PC 클립보드를 받았습니다':'Got the PC clipboard',
-  'P2P 연결 중…':'Connecting P2P…','포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.':'Connect to a PC across the internet without port forwarding.','P2P 연결 코드 (또는 링크)':'P2P connection code (or link)','코드는 PC 의 RemoteNow › 설정 › P2P 직접 연결 에 있습니다.':'The code is in RemoteNow on the PC › Settings › P2P direct connection.','코드가 올바르지 않습니다.':'That code is not valid.',
+  'P2P 연결 중…':'Connecting P2P…','포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.':'Connect to a PC across the internet without port forwarding.','P2P 연결 코드 (또는 링크)':'P2P connection code (or link)','코드는 PC 의 FarHand › 설정 › P2P 직접 연결 에 있습니다.':'The code is in FarHand on the PC › Settings › P2P direct connection.','코드가 올바르지 않습니다.':'That code is not valid.',
   'P2P 직접 연결을 켜 두면 밖에서도 연결됩니다':'Turn on P2P direct connection to connect from outside too','PC 가 답하지 않습니다 (PC 가 꺼져 있거나 P2P 가 꺼져 있음)':'The PC did not answer (it is off or P2P is off)','P2P 로 연결하지 못했습니다 (두 쪽 모두 엄격한 NAT 일 수 있음)':'Could not connect P2P (both sides may be behind strict NAT)','P2P 연결 시간 초과':'P2P connection timed out',
-  '⚠ 이 PC 는 PIN 없이 연결하도록 설정되어 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 이 PC 를 조작할 수 있는 상태입니다. 이 기기를 PIN 없이 연결할까요?':'⚠ This PC is set to connect without a PIN. Anyone on the same Wi-Fi or Tailscale can control it right now. Connect this device without a PIN?','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.':'This PC does not support this. Update RemoteNow on the PC.'
+  '⚠ 이 PC 는 PIN 없이 연결하도록 설정되어 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 이 PC 를 조작할 수 있는 상태입니다. 이 기기를 PIN 없이 연결할까요?':'⚠ This PC is set to connect without a PIN. Anyone on the same Wi-Fi or Tailscale can control it right now. Connect this device without a PIN?','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 FarHand 를 업데이트하세요.':'This PC does not support this. Update FarHand on the PC.'
 };
 const requestedLanguage = Q.get('lang');
 const LANG = requestedLanguage === 'ko' || requestedLanguage === 'en' ? requestedLanguage :
@@ -201,8 +201,8 @@ async function startPair(msg) {
   show('pair');
   $('pairErr').textContent = msg || '';
   let h = null;
-  if (P2P) { try { $('pairHost').textContent = T('P2P 연결 중…'); await p2pConnect(); h = p2pInfo; $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version + ' · P2P'; } catch (e) { $('pairErr').textContent = e.message; } }
-  else try { h = await (await fetch('api/hello')).json(); $('pairHost').textContent = h.name + ' · RemoteNow ' + h.version; } catch { }
+  if (P2P) { try { $('pairHost').textContent = T('P2P 연결 중…'); await p2pConnect(); h = p2pInfo; $('pairHost').textContent = h.name + ' · FarHand ' + h.version + ' · P2P'; } catch (e) { $('pairErr').textContent = e.message; } }
+  else try { h = await (await fetch('api/hello')).json(); $('pairHost').textContent = h.name + ' · FarHand ' + h.version; } catch { }
   $('devName').value = localStorage.rn_name || guessName();
   // PC 가 'PIN 없이 바로 연결' 을 켜 둠: 경고를 보여 주고 PIN 없이 페어링
   if (h && h.nopin && !msg) {
@@ -307,7 +307,7 @@ function connectVideo() {
     if (m) {
       if (m.t === 'info') { info = m; setupCanvas(); fillMonitors(); overlay(T('화면을 기다리는 중…')); }
       else if (m.t === 'desk') { needKey = true; }
-      else if (m.t === 'error' && m.error === 'ffmpeg') { overlay(''); $('banner').textContent = T('PC 에 FFmpeg 가 없어 화면을 보낼 수 없습니다. PC 의 RemoteNow 홈에서 FFmpeg 를 받으세요.'); $('banner').hidden = false; }
+      else if (m.t === 'error' && m.error === 'ffmpeg') { overlay(''); $('banner').textContent = T('PC 에 FFmpeg 가 없어 화면을 보낼 수 없습니다. PC 의 FarHand 홈에서 FFmpeg 를 받으세요.'); $('banner').hidden = false; }
       return;
     }
     frame(new Uint8Array(bin));
@@ -427,7 +427,7 @@ function zoomAt(cx, cy, s) {
 // ── 보안 데스크톱 안내 ──
 function updateBanner() {
   const b = $('banner');
-  if (desk.secure && !desk.reachable) { b.textContent = T('UAC · 잠금 화면 (보안 데스크톱) — 이 PC 의 RemoteNow 가 서비스 모드가 아니라서 보거나 조작할 수 없습니다.'); b.hidden = false; }
+  if (desk.secure && !desk.reachable) { b.textContent = T('UAC · 잠금 화면 (보안 데스크톱) — 이 PC 의 FarHand 가 서비스 모드가 아니라서 보거나 조작할 수 없습니다.'); b.hidden = false; }
   else if (desk.secure) { b.textContent = T('보안 데스크톱 (UAC · 잠금 화면)'); b.hidden = false; clearTimeout(updateBanner.h); updateBanner.h = setTimeout(() => b.hidden = true, 2500); }
   else b.hidden = true;
 }
@@ -883,7 +883,7 @@ $('monSel').onchange = () => { S.mon = +$('monSel').value; save(); view.s = 1; c
 const bindOpt = (id, key, conv = v => v) => { const el = $(id); if (el.type === 'checkbox') { el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; save(); applyMode(); }; } else { el.value = S[key]; el.onchange = () => { S[key] = conv(el.value); save(); applyMode(); }; } };
 bindOpt('tpClick', 'tpClick'); bindOpt('tpSpeed', 'tpSpeed', Number); bindOpt('scrollDir', 'scrollDir'); bindOpt('longRight', 'longRight'); bindOpt('airOn', 'airOn'); bindOpt('airSpeed', 'airSpeed', Number); bindOpt('airInvert', 'airInvert'); bindOpt('zoomOn', 'zoomOn');
 bindOpt('kbOpacity', 'kbOpacity', Number); bindOpt('kbScale', 'kbScale', Number); bindOpt('swDecode', 'swDecode');
-$('setBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; $('about').textContent = 'RemoteNow · ' + location.host + ' · ' + ({ system: T('서비스 (SYSTEM)'), admin: T('관리자 권한') }[hostMode] || T('일반 권한: 관리자 권한 창은 조작되지 않습니다')); };
+$('setBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; $('about').textContent = 'FarHand · ' + location.host + ' · ' + ({ system: T('서비스 (SYSTEM)'), admin: T('관리자 권한') }[hostMode] || T('일반 권한: 관리자 권한 창은 조작되지 않습니다')); };
 $('setClose').onclick = () => $('settings').hidden = true;
 $('forgetBtn').onclick = async () => { if (await ask(T('이 기기의 페어링을 지울까요? 다시 연결하려면 PIN 이 필요합니다.'))) { localStorage.removeItem(TK); token = ''; nativeSet(''); teardown(); startPair(''); } };
 
@@ -922,7 +922,7 @@ $('fileIn').onchange = async () => {
       x.open('POST', 'api/upload?name=' + encodeURIComponent(f.name));
       x.setRequestHeader('Authorization', 'Bearer ' + token);
       x.upload.onprogress = e => toast(T('보내는 중 ') + f.name + ' ' + Math.round(e.loaded * 100 / e.total) + '%', 4000);
-      x.onload = () => { toast(x.status === 200 ? T('보냄: ') + f.name + ' — ' + T('PC 의 다운로드\\RemoteNow 폴더에 저장됩니다') : T('보내지 못함: ') + f.name, 3500); res(); };
+      x.onload = () => { toast(x.status === 200 ? T('보냄: ') + f.name + ' — ' + T('PC 의 다운로드\\FarHand 폴더에 저장됩니다') : T('보내지 못함: ') + f.name, 3500); res(); };
       x.onerror = () => { toast(T('보내지 못함: ') + f.name); res(); };
       x.send(f);
     });
@@ -943,7 +943,7 @@ applyViewOnly();
 $('shotBtn').onclick = () => {
   if (!canvas.width || !info) return;
   const d = new Date(), p = n => String(n).padStart(2, '0');
-  const name = `RemoteNow-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+  const name = `FarHand-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
   canvas.toBlob(b => {
     if (!b) { toast(T('스크린샷을 저장하지 못했습니다')); return; }
     if (window.RNAndroid && RNAndroid.saveImage) {
@@ -965,7 +965,7 @@ $('filesClose').onclick = () => $('getFileBtn').onclick();
 $('filesRefresh').onclick = () => {
   $('fileList').textContent = '…'; filesAsked = performance.now(); send({ t: 'files.get' });
   // 예전 버전 PC 는 답하지 않는다
-  setTimeout(() => { if (filesAsked && performance.now() - filesAsked > 2900) { $('fileList').textContent = T('이 PC 는 이 기능을 지원하지 않습니다. PC 의 RemoteNow 를 업데이트하세요.'); filesAsked = 0; } }, 3000);
+  setTimeout(() => { if (filesAsked && performance.now() - filesAsked > 2900) { $('fileList').textContent = T('이 PC 는 이 기능을 지원하지 않습니다. PC 의 FarHand 를 업데이트하세요.'); filesAsked = 0; } }, 3000);
 };
 function showFiles(m) {
   filesAsked = 0;

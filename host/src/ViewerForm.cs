@@ -20,7 +20,7 @@ public sealed class ViewerForm : Form
     {
         _addr = addr;
         Config.Load().KnownHosts.TryGetValue(addr, out _fp); _fp ??= "";
-        Text = $"RemoteNow — {addr}"; BackColor = Color.Black; ClientSize = new Size(1280, 760); StartPosition = FormStartPosition.CenterScreen;
+        Text = $"FarHand — {addr}"; BackColor = Color.Black; ClientSize = new Size(1280, 760); StartPosition = FormStartPosition.CenterScreen;
         try { Icon = new Icon(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")); } catch { }
         Controls.Add(_web);
         HandleCreated += (s, e) => MainWindow.DarkTitle(this);
@@ -31,12 +31,12 @@ public sealed class ViewerForm : Form
     {
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RemoteNow", "WebView2"));
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Config.LocalDir, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, T("WebView2 런타임이 필요합니다 (Windows 11 에는 기본으로 있음): ") + ex.Message, "RemoteNow");
+            MessageBox.Show(this, T("WebView2 런타임이 필요합니다 (Windows 11 에는 기본으로 있음): ") + ex.Message, "FarHand");
             Close(); return;
         }
         var w = _web.CoreWebView2;
@@ -67,7 +67,7 @@ public sealed class ViewerForm : Form
         };
         w.NewWindowRequested += (s, e) => { e.Handled = true; try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { } };
         var lang = English ? "en" : "ko";
-        w.Navigate(_addr.StartsWith("p2p:") ? $"https://kgy9948.github.io/RemoteNow/app/?client=win&lang={lang}#p2p={_addr[4..]}" : $"https://{_addr}/?client=win&lang={lang}");
+        w.Navigate(_addr.StartsWith("p2p:") ? $"https://kgy9948.github.io/FarHand/app/?client=win&lang={lang}#p2p={_addr[4..]}" : $"https://{_addr}/?client=win&lang={lang}");
     }
 
     void OnCert(object sender, CoreWebView2ServerCertificateErrorDetectedEventArgs e)
@@ -78,7 +78,7 @@ public sealed class ViewerForm : Form
         if (cfg.KnownHosts.TryGetValue(_addr, out var known))
         {
             if (string.Equals(known, fp, StringComparison.OrdinalIgnoreCase)) { _fp = fp; e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow; return; }
-            var r = MessageBox.Show(this, string.Format(T("{0} 의 인증서가 바뀌었습니다.\n\n저장된 지문: {1}\n지금 지문: {2}\n\nRemoteNow 를 다시 설치했거나 설정을 지웠다면 정상입니다. 아니면 다른 기기가 그 PC 인 척하는 것일 수 있습니다. 그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같을 때만 '예' 를 누르세요."), _addr, MainWindow.ShortFp(known), MainWindow.ShortFp(fp)), "RemoteNow", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            var r = MessageBox.Show(this, string.Format(T("{0} 의 인증서가 바뀌었습니다.\n\n저장된 지문: {1}\n지금 지문: {2}\n\nFarHand 를 다시 설치했거나 설정을 지웠다면 정상입니다. 아니면 다른 기기가 그 PC 인 척하는 것일 수 있습니다. 그 PC 의 FarHand 홈 화면에 보이는 지문과 같을 때만 '예' 를 누르세요."), _addr, MainWindow.ShortFp(known), MainWindow.ShortFp(fp)), "FarHand", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (r != DialogResult.Yes) { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
         }
         else if (cfg.KnownHosts.Values.Any(v => string.Equals(v, fp, StringComparison.OrdinalIgnoreCase)))
@@ -87,7 +87,7 @@ public sealed class ViewerForm : Form
         }
         else
         {
-            var r = MessageBox.Show(this, string.Format(T("{0} 에 처음 연결합니다.\n\n인증서 지문: {1}\n\n그 PC 의 RemoteNow 홈 화면에 보이는 지문과 같으면 '예' 를 누르세요."), _addr, MainWindow.ShortFp(fp)), "RemoteNow", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            var r = MessageBox.Show(this, string.Format(T("{0} 에 처음 연결합니다.\n\n인증서 지문: {1}\n\n그 PC 의 FarHand 홈 화면에 보이는 지문과 같으면 '예' 를 누르세요."), _addr, MainWindow.ShortFp(fp)), "FarHand", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
         }
         cfg = Config.Load(); cfg.KnownHosts[_addr] = fp; cfg.Save(); _fp = fp;

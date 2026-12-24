@@ -60,7 +60,7 @@ public sealed class Server
             ctx.Response.Headers["Cache-Control"] = "no-store";
             await next();
         });
-        _app.MapGet("/api/hello", (HttpContext ctx) => Results.Json(new { app = "RemoteNow", name = _cfg.HostName, version = Program.Version, fp = Fingerprint, nopin = _auth.NoPinFor(ctx.Connection.RemoteIpAddress) }));
+        _app.MapGet("/api/hello", (HttpContext ctx) => Results.Json(new { app = "RemoteNow" /* 옛 이름 그대로: 옛 버전 앱이 이 이름으로 찾음 */, name = _cfg.HostName, version = Program.Version, fp = Fingerprint, nopin = _auth.NoPinFor(ctx.Connection.RemoteIpAddress) }));
         _app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
             JsonNode n; try { n = await JsonNode.ParseAsync(ctx.Request.Body); } catch { return Results.BadRequest(); }
@@ -363,7 +363,7 @@ public static class Discovery
                     {
                         var r = await _udp.ReceiveAsync();
                         if (Encoding.UTF8.GetString(r.Buffer).Trim() != "REMOTENOW_DISCOVER") continue;
-                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "RemoteNow", name = cfg.HostName, port = cfg.Port, fp = fp(), version = Program.Version });
+                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "RemoteNow" /* 옛 이름 그대로: 옛 버전 앱이 이 이름으로 찾음 */, name = cfg.HostName, port = cfg.Port, fp = fp(), version = Program.Version });
                         await _udp.SendAsync(reply, reply.Length, r.RemoteEndPoint);
                     }
                     catch (ObjectDisposedException) { break; }
@@ -398,7 +398,7 @@ public static class Discovery
             try
             {
                 var n = JsonNode.Parse(rt.Result.Buffer);
-                if ((string)n?["app"] != "RemoteNow") continue;
+                if ((string)n?["app"] is not ("RemoteNow" or "FarHand")) continue;
                 var ip = rt.Result.RemoteEndPoint.Address.ToString();
                 if (!found.Any(f => f.Item1 == ip)) found.Add((ip, (int?)n["port"] ?? 48300, (string)n["name"] ?? ip, (string)n["fp"] ?? ""));
             }

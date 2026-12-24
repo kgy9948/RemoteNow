@@ -22,9 +22,9 @@ import kotlin.concurrent.thread
  * 같은 인증서로 서명한 APK 만 설치되므로 (Android 가 확인) 다른 사람이 만든 APK 로 바뀌지 않는다.
  */
 object Updater {
-    private const val REPO = "kgy9948/RemoteNow"
+    private const val REPO = "kgy9948/FarHand"
     private const val DAY = 24L * 60 * 60 * 1000
-    private const val UA = "RemoteNow-Android-Updater"
+    private const val UA = "FarHand-Android-Updater"
 
     class Release(val version: String, val notes: String, val asset: String, val size: Long)
 
@@ -58,7 +58,7 @@ object Updater {
             val ver = versionOf(o.optString("tag_name"))
             if (ver.isEmpty()) continue
             val assets = o.optJSONArray("assets") ?: continue
-            val pick = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name").matches(Regex("RemoteNow-[\\d.]+\\.apk")) } ?: continue
+            val pick = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name").matches(Regex("FarHand-[\\d.]+\\.apk")) } ?: continue
             if (best != null && !newer(ver, best.version)) continue
             best = Release(ver, o.optString("body"), pick.optString("browser_download_url"), pick.optLong("size"))
         }
@@ -76,7 +76,7 @@ object Updater {
             if (c.responseCode == 200) {
                 val all = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                 val age = System.currentTimeMillis() / 1000 - all.optLong("generated")
-                val arr = all.optJSONObject("repos")?.optJSONArray("RemoteNow")
+                val arr = all.optJSONObject("repos")?.optJSONArray("FarHand")
                 if (age in 0 until 3 * 3600 && arr != null && arr.length() > 0) return arr
             }
         } catch (_: Exception) { }
@@ -91,7 +91,7 @@ object Updater {
         val loc = c.getHeaderField("Location")
         if (loc == null || !loc.contains("/releases/tag/")) throw Exception("GitHub $code")
         val tag = loc.substringAfterLast('/')
-        val name = "RemoteNow-${versionOf(tag)}.apk"
+        val name = "FarHand-${versionOf(tag)}.apk"
         val asset = JSONObject().put("name", name).put("size", 0).put("browser_download_url", "https://github.com/$REPO/releases/download/$tag/$name")
         return JSONArray().put(JSONObject().put("tag_name", tag).put("assets", JSONArray().put(asset)))
     }
@@ -128,6 +128,7 @@ object Updater {
             try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName))) } catch (_: Exception) { }
             return
         }
+        AfterUpdate.ask(a)
         val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000; val p = (20 * a.resources.displayMetrics.density).toInt(); setPadding(p, p, p, p)
         }
@@ -136,7 +137,7 @@ object Updater {
             .setNegativeButton(R.string.cancel) { _, _ -> cancel.set(true) }.show()
         thread(name = "update-dl") {
             val dir = File(a.cacheDir, "update").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-            val out = File(dir, "RemoteNow-${r.version}.apk")
+            val out = File(dir, "FarHand-${r.version}.apk")
             var err: String? = null
             try {
                 val c = get(r.asset).apply { instanceFollowRedirects = true; readTimeout = 30000 }
@@ -161,6 +162,7 @@ object Updater {
                 if (err != null) { Toast.makeText(a, a.getString(R.string.upd_failed, err), Toast.LENGTH_LONG).show(); return@runOnUiThread }
                 try {
                     val uri = FileProvider.getUriForFile(a, a.packageName + ".fileprovider", out)
+                    AfterUpdate.mark(a)
                     a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (e: Exception) { Toast.makeText(a, a.getString(R.string.upd_failed, e.message), Toast.LENGTH_LONG).show() }

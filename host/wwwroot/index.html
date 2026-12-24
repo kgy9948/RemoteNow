@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>RemoteNow</title>
+<title>FarHand</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="stylesheet" href="app.css">
@@ -14,13 +14,13 @@
 <section id="pair" class="page" hidden>
   <div class="card">
     <img src="icon.svg" alt="" class="logo">
-    <h1>RemoteNow</h1>
+    <h1>FarHand</h1>
     <p class="sub" id="pairHost"></p>
     <label><span data-t="기기 이름">기기 이름</span><input id="devName" maxlength="40" autocomplete="off"></label>
     <label><span data-t="PC 화면의 PIN (6자리)">PC 화면의 PIN (6자리)</span><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="one-time-code" placeholder="000 000"></label>
     <button id="pairBtn" class="primary" data-t="연결">연결</button>
     <p class="err" id="pairErr"></p>
-    <p class="hint" data-t="PIN 은 그 PC 의 RemoteNow 창 › 이 PC 에 있습니다.">PIN 은 그 PC 의 RemoteNow 창 › 이 PC 에 있습니다.</p>
+    <p class="hint" data-t="PIN 은 그 PC 의 FarHand 창 › 이 PC 에 있습니다.">PIN 은 그 PC 의 FarHand 창 › 이 PC 에 있습니다.</p>
   </div>
 </section>
 
@@ -28,12 +28,12 @@
 <section id="code" class="page" hidden>
   <div class="card">
     <img src="icon.svg" alt="" class="logo">
-    <h1>RemoteNow · P2P</h1>
+    <h1>FarHand · P2P</h1>
     <p class="sub" data-t="포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.">포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.</p>
     <label><span data-t="P2P 연결 코드 (또는 링크)">P2P 연결 코드 (또는 링크)</span><input id="p2pCode" autocomplete="off" spellcheck="false"></label>
     <button id="p2pGo" class="primary" data-t="연결">연결</button>
     <p class="err" id="p2pErr"></p>
-    <p class="hint" data-t="코드는 PC 의 RemoteNow › 설정 › P2P 직접 연결 에 있습니다.">코드는 PC 의 RemoteNow › 설정 › P2P 직접 연결 에 있습니다.</p>
+    <p class="hint" data-t="코드는 PC 의 FarHand › 설정 › P2P 직접 연결 에 있습니다.">코드는 PC 의 FarHand › 설정 › P2P 직접 연결 에 있습니다.</p>
   </div>
 </section>
 
@@ -165,7 +165,7 @@
 </section>
 
 <section id="unsupported" class="page" hidden>
-  <div class="card"><h1>RemoteNow</h1><p data-t="이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 RemoteNow 앱을 쓰세요.">이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 RemoteNow 앱을 쓰세요.</p></div>
+  <div class="card"><h1>FarHand</h1><p data-t="이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 FarHand 앱을 쓰세요.">이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 FarHand 앱을 쓰세요.</p></div>
 </section>
 <script src="app.js"></script>
 </body>

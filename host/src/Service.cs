@@ -43,7 +43,7 @@ public interface ICore
 /// <summary>에이전트 쪽 파이프 서버. 서비스를 설치한 사용자 · 관리자 · SYSTEM 만 열 수 있다</summary>
 public static class PipeHost
 {
-    public const string Name = "RemoteNow.Core";
+    public const string Name = "RemoteNow.Core";   // 옛 이름 그대로: 앱과 서비스가 서로 다른 버전이어도 이어지게
     public static void Run(Core core, CancellationToken ct)
     {
         var sec = new PipeSecurity();
@@ -198,7 +198,7 @@ public sealed class AgentService : ServiceBase
         try
         {
             var c = Config.Load();
-            if (string.IsNullOrEmpty(c.InstallPath) || File.Exists(c.InstallPath)) { _missing = 0; return false; }
+            if (string.IsNullOrEmpty(c.InstallPath) || File.Exists(c.InstallPath) || File.Exists(Path.Combine(Path.GetDirectoryName(c.InstallPath), "FarHand.exe"))) { _missing = 0; return false; }
             return ++_missing > 120;
         }
         catch { return false; }
@@ -321,10 +321,10 @@ public static class ServiceSetup
             }
             BootTask.Delete();
             if (!Installed)
-                Sc($"create {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"RemoteNow\"");
+                Sc($"create {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"FarHand\"");
             else
-                Sc($"config {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto");
-            Sc($"description {Program.ServiceName} \"RemoteNow 원격 데스크톱 (관리자 · UAC · 잠금 화면까지)\"");
+                Sc($"config {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"FarHand\"");
+            Sc($"description {Program.ServiceName} \"FarHand 원격 데스크톱 (관리자 · UAC · 잠금 화면까지)\"");
             Sc($"failure {Program.ServiceName} reset= 86400 actions= restart/2000/restart/5000/restart/10000");
             Config.Dir = dir;
             Firewall.Ensure(user.Port);
@@ -381,7 +381,7 @@ public static class ServiceSetup
 /// </summary>
 public static class BootTask
 {
-    public const string Name = "RemoteNow Boot";
+    public const string Name = "RemoteNow Boot";   // 옛 이름 그대로 (이미 등록된 작업)
     public static string StopFile => Path.Combine(Program.ServiceDir, "stop-boot");
     static int Run(string a)
     {
@@ -426,14 +426,14 @@ public static class BootTask
 public static class Startup
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    public const string TaskName = "RemoteNow";
+    public const string TaskName = "RemoteNow";   // 옛 이름 그대로: 다시 만들면 같은 자리에 덮어씀
 
     public static void SetRun(bool on)
     {
         using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) k.SetValue("RemoteNow", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("RemoteNow", false);
+        if (on) k.SetValue("FarHand", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("FarHand", false);
     }
-    public static bool RunSet { get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("RemoteNow") != null; } }
+    public static bool RunSet { get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("FarHand") != null; } }
 
     static int Run(string file, string a) { using var p = Process.Start(new ProcessStartInfo(file, a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return p.ExitCode; }
     public static bool TaskExists => Run("schtasks.exe", $"/Query /TN \"{TaskName}\"") == 0;
@@ -462,14 +462,20 @@ public static class Startup
     }
 
     /// <summary>작업의 실행 파일이 지금 exe 인지</summary>
-    public static bool TaskPointsHere()
+    public static bool TaskPointsHere() => TaskPointsHere(out _);
+    public static bool TaskPointsHere(out bool oldExe)
     {
+        oldExe = false;
         try
         {
             using var p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\" /XML") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
             var x = p.StandardOutput.ReadToEnd(); p.WaitForExit(10000);
             var m = System.Text.RegularExpressions.Regex.Match(x, @"<Command>\s*""?([^<""]+?)""?\s*</Command>");
-            return m.Success && string.Equals(Path.GetFullPath(m.Groups[1].Value), Path.GetFullPath(Environment.ProcessPath), StringComparison.OrdinalIgnoreCase);
+            if (!m.Success) return false;
+            string to = Path.GetFullPath(m.Groups[1].Value), me = Path.GetFullPath(Environment.ProcessPath);
+            // 옛 이름의 exe(같은 폴더)를 부르는 작업도 내 것: 그 exe 가 이 앱으로 넘겨준다
+            oldExe = string.Equals(to, Path.Combine(Path.GetDirectoryName(me), "RemoteNow.exe"), StringComparison.OrdinalIgnoreCase) && File.Exists(to);
+            return oldExe || string.Equals(to, me, StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
     }

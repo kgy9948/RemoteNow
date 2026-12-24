@@ -42,7 +42,7 @@ object Labs {
                 if (!e.commit()) return   // 저장을 못 했으면 바꾸지 않음
             }
             ANIM_KEYS.forEach { Settings.Global.putFloat(cr, it, 0f) }
-        } catch (e: Exception) { Log.w("RemoteNow", "animOff", e); restore(c) }
+        } catch (e: Exception) { Log.w("FarHand", "animOff", e); restore(c) }
     }
 
     /** 바꿔 둔 값을 원래대로 (백업이 없으면 아무 일 없음) */
@@ -55,7 +55,7 @@ object Labs {
             saved.forEach { (k, v) -> if (k in ANIM_KEYS) Settings.Global.putString(c.contentResolver, k, (v as? String)?.takeIf { it != NULL }) }
             b.edit().clear().commit()
             true
-        } catch (e: Exception) { Log.w("RemoteNow", "restore", e); false }
+        } catch (e: Exception) { Log.w("FarHand", "restore", e); false }
     }
 
     /** 실험실 › 모두 되돌리기: 실험 기능을 전부 끄고 바꿔 둔 값을 원래대로 */
@@ -69,8 +69,8 @@ object Labs {
         if (!Hosts.lab(c, WIFI)) return null
         return try {
             val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "RemoteNow:remote").apply { setReferenceCounted(false); acquire() }
-        } catch (e: Exception) { Log.w("RemoteNow", "wifiLock", e); null }
+            wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "FarHand:remote").apply { setReferenceCounted(false); acquire() }
+        } catch (e: Exception) { Log.w("FarHand", "wifiLock", e); null }
     }
 
     /** 이 창만 화면의 최고 주사율로 (해상도는 그대로) */
@@ -81,6 +81,6 @@ object Labs {
             val cur = d.mode
             val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
             a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = best.modeId }
-        } catch (e: Exception) { Log.w("RemoteNow", "maxRefresh", e) }
+        } catch (e: Exception) { Log.w("FarHand", "maxRefresh", e) }
     }
 }

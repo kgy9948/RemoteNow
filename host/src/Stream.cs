@@ -28,8 +28,7 @@ public sealed class Streamer
             {
                 dirs.Add(Path.Combine(prof, "scoop", "apps", "ffmpeg-shared", "current", "bin"));
                 dirs.Add(Path.Combine(prof, "scoop", "apps", "ffmpeg", "current", "bin"));
-                dirs.Add(Path.Combine(prof, "AppData", "Local", "ReNow", "ffmpeg"));
-                dirs.Add(Path.Combine(prof, "AppData", "Local", "RemoteNow", "ffmpeg"));
+                foreach (var n in new[] { "Rewynd", "ReNow", "FarHand", "RemoteNow" }) dirs.Add(Path.Combine(prof, "AppData", "Local", n, "ffmpeg"));   // 새 이름 먼저, 옛 이름의 폴더도
             }
             foreach (var d in dirs)
                 try { var p = Path.Combine(d.Trim(), "ffmpeg.exe"); if (d.Trim().Length > 0 && File.Exists(p)) return p; } catch { }
@@ -315,7 +314,7 @@ public sealed class Streamer
 public static class FfmpegDownloader
 {
     public const string Url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
-    public static string InstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RemoteNow", "ffmpeg");
+    public static string InstallDir => Path.Combine(Config.LocalDir, "ffmpeg");
 
     public static async Task<string> DownloadAsync(IProgress<int> progress, string dir = null)
     {
@@ -324,7 +323,7 @@ public static class FfmpegDownloader
         string zip = Path.Combine(Path.GetTempPath(), "remotenow_ffmpeg.zip");
         using (var http = new HttpClient())
         {
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteNow");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("FarHand");
             using var resp = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead);
             resp.EnsureSuccessStatusCode();
             long total = resp.Content.Headers.ContentLength ?? 0, got = 0;
