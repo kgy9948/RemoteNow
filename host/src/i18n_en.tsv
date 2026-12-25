@@ -191,3 +191,4 @@ P2P 직접 연결 — 포트포워딩 · 서버 없이 (추천)	P2P direct conne
 앱을 켤 때 부팅 애니메이션 보기	Play the startup animation when the app opens
 업데이트한 뒤 다시 켜기	Reopen after updating
 끄면 새 버전을 설치만 합니다. 이 PC 에 다시 원격으로 연결하려면 FarHand 를 직접 켜야 합니다.	When off, the new version is only installed. To connect to this PC again, someone has to open FarHand here.
+로그인 화면부터 켜 두는 기능이 꺼져 있습니다. 여기를 눌러 다시 켜세요.	Starting from the sign-in screen is off. Click here to turn it back on.

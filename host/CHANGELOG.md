@@ -1,5 +1,13 @@
 # FarHand 변경 기록 · Changelog
 
+## 1.7.1 (2026-12-25) — 로그인 화면부터 켜 두기 수정 · Fix for starting at the sign-in screen
+- **1.7.0 으로 업데이트한 뒤 원격 연결이 꺼지던 문제를 고쳤습니다.** 서비스나 "로그인 화면부터 켜기" 를 쓰는 PC 에서만 생겼습니다. 이미 꺼졌다면 첫 화면의 **로그인 화면부터 켜기 (UAC)** 를 한 번 눌러 주세요. 페어링한 기기는 그대로입니다
+- 그 부분이 꺼져 있으면 알림으로 알려 주고, 도중에 멈추면 앱이 직접 연결을 받습니다
+
+---
+- **Fixed: remote access could switch itself off after updating to 1.7.0** on PCs that use the service or start from the sign-in screen. If it is already off, press **Start from the sign-in screen (UAC)** once on the first page. Paired devices stay as they are
+- You now get a notification when that part is off, and if it stops while the app is running, the app takes connections itself
+
 ## 1.7.0 (2026-12-25) — 새 이름 FarHand · New name: FarHand
 - **이름이 FarHand 로 바뀌었습니다** (옛 이름 RemoteNow). 설정과 기록은 그대로 이어집니다. 페어링한 기기, 인증서, 로그인 화면부터 켜 두는 설정도 그대로라서 다시 연결하지 않아도 됩니다. 옛 이름의 앱에서도 계속 연결됩니다.
 - 관리자 서비스나 부팅 실행을 쓰고 있으면 업데이트하는 동안에도 원격 연결이 켜져 있습니다. 앱 첫 화면에 **서비스 업데이트** 단추가 보이면 눌러 주세요 (UAC 한 번).

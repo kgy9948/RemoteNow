@@ -522,6 +522,27 @@ public sealed class MainWindow : Form
         }));
     }
 
+    /// <summary>로그인 화면부터 켜 두는 부분(서비스 · 부팅 작업)이 꺼졌는지 지켜봄. 켤 때부터 꺼져 있으면 알림으로 알려 주고, 도중에 없어지면 창을 다시 켜서 이 프로세스가 직접 연결을 받게 함</summary>
+    public void WatchBoot(Config cfg, bool viaAgent)
+    {
+        if (Shot.Mode != null) return;
+        int gone = 0; bool told = false; var t = new System.Windows.Forms.Timer { Interval = 5000 };
+        t.Tick += (s, e) =>
+        {
+            bool up = BootTask.AgentUp || ServiceSetup.Running;
+            if (viaAgent)
+            {
+                gone = up ? 0 : gone + 1; if (gone < 6) return;
+                t.Stop(); Log.Write("서비스 쪽이 꺼져서 앱이 직접 연결을 받도록 다시 켬"); Restart(Visible ? "" : "--tray"); return;
+            }
+            if (told || !BootParts.Lost(Config.Load(), up)) return;
+            told = true; t.Stop(); Log.Write("로그인 화면부터 켜 두는 부분이 꺼져 있음");
+            _tray.BalloonTipClicked += (a, b) => Reveal();
+            _tray.ShowBalloonTip(15000, "FarHand", T("로그인 화면부터 켜 두는 기능이 꺼져 있습니다. 여기를 눌러 다시 켜세요."), ToolTipIcon.Warning);
+        };
+        t.Start();
+    }
+
     /// <summary>PC 를 켜면 로그인 화면부터 실행되는지 (부팅 작업 또는 서비스)</summary>
     static bool BootReady()
     {

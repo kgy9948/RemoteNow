@@ -46,7 +46,7 @@ public static class Program
             NowKit.TakeOver.Port(NowKit.PortFile.Folder, "remotenow");
             NowKit.Renamed.Settle("FarHand", new[] { "RemoteNow" }, Config.IsPortable ? new (string, string)[0] : new[] { (Config.OldDir, Config.NewDir) },
                 () => Startup.TaskExists && Startup.TaskPointsHere(out bool o) && o
-                    || (ServiceSetup.Installed || BootTask.Exists) && !string.Equals(Config.Load().InstallPath, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
+                    || BootParts.NeedsOldExe(Config.Load(), Environment.ProcessPath, ServiceSetup.Installed || BootTask.Exists || BootTask.AgentUp),
                 Log.Write, busy: false);   // 같은 뮤텍스를 쥐고 있으므로 옛 이름의 창은 떠 있지 않음 (RemoteNow 라는 이름으로 도는 것은 서비스 쪽)
         }
         catch (Exception ex) { Log.Write("옛 이름 정리: " + ex.Message); }
@@ -154,6 +154,7 @@ public static class Program
         Commands.Serve(core);
         if (!Loopback) TakeOverOld(cfg0);
         var win = new MainWindow(core, startHidden: hidden);
+        if (!Loopback) win.WatchBoot(cfg0, core is PipeCore);
         if (connect != null) win.Shown += (s, e) => win.Connect(connect);
         Application.Run(win);
         NamuLabs.CmdPipe.Stop();

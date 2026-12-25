@@ -379,6 +379,16 @@ public static class ServiceSetup
 /// 작업 스케줄러 '부팅 시' 작업 (SYSTEM · 가장 높은 권한): 서비스 대신 쓰는 방식. Windows 가 켜지면 로그인 전에 실행되어
 /// 콘솔 세션(잠금 화면)에 에이전트를 띄운다 → 부팅 직후 잠금 화면부터 원격 연결 · 입력 가능. exe 는 관리자만 쓸 수 있는 ProgramData\RemoteNow\bin
 /// </summary>
+public static class BootParts
+{
+    /// <summary>서비스 · 부팅 작업은 등록할 때 적은 앱 exe 가 2분 넘게 없으면 스스로 해제된다. 그래서 새 버전으로 다시 등록할 때까지(= 적힌 exe 가 지금 exe 가 될 때까지) 옛 exe 를 남겨 둔다.
+    /// 일반 권한에서는 SYSTEM 작업이 보이지 않으므로(BootTask.Exists = false) 설정에 적힌 실행 방식도 본다</summary>
+    public static bool NeedsOldExe(Config c, string me, bool seen) =>
+        (seen || c.RunMode is "service" or "boottask") && !string.IsNullOrEmpty(c.InstallPath) && !string.Equals(c.InstallPath, me, StringComparison.OrdinalIgnoreCase);
+    /// <summary>로그인 화면부터 켜 두기로 했는데 돌고 있지 않음</summary>
+    public static bool Lost(Config c, bool running) => c.RunMode is "service" or "boottask" && !running;
+}
+
 public static class BootTask
 {
     public const string Name = "RemoteNow Boot";   // 옛 이름 그대로 (이미 등록된 작업)
