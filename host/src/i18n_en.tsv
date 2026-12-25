@@ -193,3 +193,10 @@ P2P 직접 연결 — 포트포워딩 · 서버 없이 (추천)	P2P direct conne
 끄면 새 버전을 설치만 합니다. 이 PC 에 다시 원격으로 연결하려면 FarHand 를 직접 켜야 합니다.	When off, the new version is only installed. To connect to this PC again, someone has to open FarHand here.
 로그인 화면부터 켜 두는 기능이 꺼져 있습니다. 여기를 눌러 다시 켜세요.	Starting from the sign-in screen is off. Click here to turn it back on.
 적용하는 중… 창이 잠깐 닫혔다가 다시 열립니다	Applying… the window closes for a moment and opens again
+바꾸기 전까지 연결한 기기에서는 1.8.0 의 새 기능 (자리 기억 · 붙여넣기 서랍 · 연결 살펴보기 · 지켜보기 · 내 손짓 · 두 화면) 이 보이지 않거나 일부만 됩니다. 지금까지 쓰던 연결은 그대로 됩니다.	Until then the new 1.8.0 features (spots, paste drawer, connection check, watch, own gestures, two screens) are missing or only partly work on connected devices. Everything you already use keeps working.
+기기가 지켜보는 화면	Screen parts being watched
+화면 한 부분이 {0} 알림 · {1:HH:mm} 부터	Alert when a part of the screen {0} · since {1:HH:mm}
+멈추면	stops moving
+바뀌면	changes
+그만	Stop
+그 부분만 메모리에서 견주고 그림은 저장하지 않습니다. 기기와 연결이 끊겨도 이어집니다.	Only that part is compared, in memory, and no picture is saved. It goes on even if the device disconnects.

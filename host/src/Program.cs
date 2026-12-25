@@ -26,6 +26,8 @@ public static class Program
     public static string TestPin;
     /// <summary>개발 시험용 (--loopback 과 같이): 입력을 넣지 않고 dry-input.log 에 적기만 한다</summary>
     public static bool DryInput;
+    /// <summary>개발 시험용 (--loopback 과 같이): 이 PC 의 화면 대신 보낼 영상 파일 ({mon} = 모니터 번호). 모니터 둘 · 클립보드도 가짜로 바뀐다</summary>
+    public static string TestScreen;
 
     public static string DownloadDir(Config c)
     {
@@ -95,6 +97,8 @@ public static class Program
         int tp = Array.IndexOf(args, "--test-pin");
         if (Loopback && tp >= 0 && tp + 1 < args.Length) TestPin = args[tp + 1];
         DryInput = Loopback && args.Contains("--dry-input");
+        int ts = Array.IndexOf(args, "--test-screen");
+        if (Loopback && ts >= 0 && ts + 1 < args.Length) TestScreen = args[ts + 1];
 
         if (Commands.Handle(args) is >= 0 and int code) return code;   // 명령줄 (status)
 
@@ -176,6 +180,7 @@ public sealed class Core : ICore
         P2p = new P2p(cfg, Auth, () => Server.Fingerprint);
         Auth.Changed += () => Changed?.Invoke();
         Server.SessionsChanged += () => { Changed?.Invoke(); SyncLabs(); };
+        Server.Watch.Changed += _ => Changed?.Invoke();
         Tweaks = new LabTweaks(Config.Dir);
     }
     public readonly LabTweaks Tweaks;
@@ -228,7 +233,7 @@ public sealed class Core : ICore
         if (on) StartUpnp(); else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).Wait(8000); }
         Changed?.Invoke();
     }
-    public void Stop() { Commands.RemovePorts(); P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
+    public void Stop() { Commands.RemovePorts(); P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Watch.StopAll(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
     public string ServerError;
 
     public Status GetStatus() => new()
@@ -237,11 +242,13 @@ public sealed class Core : ICore
         Mode = Program.Mode, Error = ServerError, Ffmpeg = Stream.Ffmpeg, Encoder = Stream.Ffmpeg == null ? "" : Stream.Encoder,
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
         Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
+        Watches = Server.Watch.Live.Select(w => new Status.Watch { DeviceId = w.DeviceId, Device = w.Device, Since = w.Since, Mode = w.Mode }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
         Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin, Upnp = Cfg.Upnp, UpnpState = Upnp.State, P2p = Cfg.P2p, P2pCode = Cfg.P2p ? Cfg.P2pCode : "", P2pState = P2p.State
     };
     public void NewPin() => Auth.NewPin();
-    public void Forget(string id) => Auth.Forget(id);
+    public void Forget(string id) { Auth.Forget(id); Server.Watch.Stop(id, "페어링 지움"); Server.Store.Forget(id); }
+    public void StopWatch(string deviceId) => Server.Watch.Stop(deviceId, "PC 에서 끔");
     public void Kick(string id) => Server.Kick(id);
     public void SetName(string name) { if (!string.IsNullOrWhiteSpace(name)) { Cfg.HostName = name.Trim(); Cfg.Save(); Changed?.Invoke(); } }
     public void SetNoPin(bool on) { Cfg.NoPin = on; Cfg.Save(); Log.Write(on ? "PIN 없이 연결: 켬" : "PIN 없이 연결: 끔"); Changed?.Invoke(); }

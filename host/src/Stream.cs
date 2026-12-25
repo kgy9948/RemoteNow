@@ -86,6 +86,7 @@ public sealed class Streamer
         ["mid"] = (1600, 60, 8000),
         ["high"] = (1920, 60, 14000),
         ["max"] = (3840, 60, 30000),
+        ["pip"] = (640, 12, 900),     // 두 화면: 작게 같이 보는 모니터
     };
 
     internal string Args(string source, string enc, int w, int h, int fps, int kbps, bool scale)
@@ -105,12 +106,52 @@ public sealed class Streamer
         return $"-hide_banner -nostdin -loglevel error -filter_complex \"{source},{sc}{fmt}[v]\" -map \"[v]\" {encArgs} -flush_packets 1 -f h264 pipe:1";
     }
 
+    /// <summary>개발 시험용 화면(--test-screen)이 아니라 진짜 화면을 보내는지</summary>
+    public bool HasRealScreen => Program.TestScreen == null;
+    static string TestInput(int mon) => $"-re -stream_loop -1 -i \"{Program.TestScreen.Replace("{mon}", mon.ToString())}\" ";
+
+    /// <summary>지켜보기: 모니터의 한 부분을 1초에 두 번, 작은 흑백 그림으로 (커서는 빼고)</summary>
+    internal string WatchArgs(Watcher.Job j, bool gdi)
+    {
+        var r = Screens.Rect(j.Mon);
+        int x = (int)(j.X * r.Width), y = (int)(j.Y * r.Height), w = Math.Max(16, (int)(j.W * r.Width)) & ~1, h = Math.Max(16, (int)(j.H * r.Height)) & ~1;
+        x = Math.Clamp(x, 0, Math.Max(0, r.Width - w)); y = Math.Clamp(y, 0, Math.Max(0, r.Height - h));
+        const string head = "-hide_banner -nostdin -loglevel error ";
+        string small = $"scale={WatchJudge.W}:{WatchJudge.H}:flags=area,format=gray[v]\" -map \"[v]\" -flush_packets 1 -f rawvideo pipe:1";
+        if (!HasRealScreen) return head + TestInput(j.Mon) + $"-filter_complex \"[0:v]scale={r.Width}:{r.Height},fps=2,crop={w}:{h}:{x}:{y}," + small;
+        if (gdi) return head + $"-f gdigrab -framerate 2 -draw_mouse 0 -offset_x {r.X + x} -offset_y {r.Y + y} -video_size {w}x{h} -i desktop -filter_complex \"[0:v]" + small;
+        return head + $"-filter_complex \"ddagrab=output_idx={j.Mon}:framerate=2:draw_mouse=0:dup_frames=1:offset_x={x}:offset_y={y}:video_size={w}x{h},hwdownload,format=bgra," + small;
+    }
+
     // ── 같은 설정을 보는 사람끼리 FFmpeg 하나를 나눠 쓴다 ──
     readonly Dictionary<string, Capture> _caps = new();
     public int Viewers { get { lock (_caps) return _caps.Values.Sum(c => c.Count); } }
     public event Action ViewersChanged;
 
-    public async Task Serve(WebSocket ws, int mon, string quality, CancellationToken ct)
+    /// <summary>보는 사람 하나에게 보낸 것 (연결 살펴보기). 물을 때마다 그때까지의 값을 주고 새로 센다</summary>
+    public sealed class ViewerStat
+    {
+        public string Sid, DeviceId; public Func<(int made, int fps, bool gdi)> Source;
+        int _frames, _dropped, _depth; long _bytes, _ticks, _since = Stopwatch.GetTimestamp();
+        public void Sent(int bytes, long ticks, int waiting) { lock (this) { _frames++; _bytes += bytes; _ticks += ticks; if (waiting > _depth) _depth = waiting; } }
+        public void Drop() { lock (this) _dropped++; }
+        public object Take(int cpu, string encoder, bool idleSkip)
+        {
+            lock (this)
+            {
+                double s = Math.Max(0.001, Stopwatch.GetElapsedTime(_since).TotalSeconds); var src = Source();
+                var r = new { t = "health", secs = Math.Round(s, 1), made = Math.Round(src.made / s, 1), want = src.fps, gdi = src.gdi, sent = Math.Round(_frames / s, 1), kbps = (int)(_bytes * 8 / 1000 / s), sendMs = _frames == 0 ? 0 : Math.Round(_ticks * 1000.0 / Stopwatch.Frequency / _frames, 1), waiting = _depth, dropped = _dropped, cpu, encoder, idleSkip };
+                _frames = _dropped = _depth = 0; _bytes = _ticks = 0; _since = Stopwatch.GetTimestamp();
+                return r;
+            }
+        }
+    }
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, ViewerStat> _stats = new();
+    /// <summary>이 기기가 보고 있는 화면의 상태만 준다</summary>
+    public ViewerStat Stat(string sid, string deviceId) => sid != null && _stats.TryGetValue(sid, out var v) && v.DeviceId == deviceId ? v : null;
+    public bool IdleSkip => _cfg.Lab("lab.idleFrames");
+
+    public async Task Serve(WebSocket ws, int mon, string quality, string sid, string deviceId, CancellationToken ct)
     {
         if (Ffmpeg == null)
         {
@@ -130,10 +171,14 @@ public sealed class Streamer
         {
             if (!_caps.TryGetValue(key, out cap)) _caps[key] = cap = new Capture(this, mon, r.Width, r.Height, w, h, p.fps, p.kbps);
         }
-        var ch = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(90) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
+        var stat = new ViewerStat { Sid = sid, DeviceId = deviceId };
+        int madeAt = cap.Made;
+        stat.Source = () => { int now = cap.Made, n = now - madeAt; madeAt = now; return (n, p.fps, cap.Gdi); };
+        var ch = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(90) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true }, _ => stat.Drop());
+        _stats[sid] = stat;
         await Send(ws, new
         {
-            t = "info", w, h, mon, fps = p.fps, kbps = p.kbps, encoder = Encoder,
+            t = "info", w, h, mon, fps = p.fps, kbps = p.kbps, encoder = Encoder, sid,
             monitors = mons.Select((m, i) => new { i, name = $"{i + 1}", w = m.Rect.Width, h = m.Rect.Height, primary = m.Primary })
         }, ct);
         cap.Add(ch);
@@ -151,7 +196,9 @@ public sealed class Streamer
                     await Send(ws, new { t = "desk", name = cap.Desktop }, ct);
                     continue;
                 }
+                long t0 = Stopwatch.GetTimestamp();
                 await ws.SendAsync(frame, WebSocketMessageType.Binary, true, ct);
+                stat.Sent(frame.Length, Stopwatch.GetTimestamp() - t0, reader.Count);
             }
         }
         catch (OperationCanceledException) { }
@@ -159,6 +206,7 @@ public sealed class Streamer
         catch (ChannelClosedException) { }
         finally
         {
+            _stats.TryRemove(sid, out _);
             bool empty = cap.Remove(ch);
             if (empty) lock (_caps) { if (cap.Count == 0) { _caps.Remove(key); cap.Stop(); } }
             ViewersChanged?.Invoke();
@@ -175,7 +223,10 @@ public sealed class Streamer
         readonly List<byte[]> _gop = new();     // 마지막 키프레임부터의 프레임 → 새 시청자가 바로 화면을 본다
         readonly CancellationTokenSource _cts = new();
         public string Desktop = "Default";
-        int _fails; bool _useGdi;
+        int _fails; bool _useGdi; int _made;
+        /// <summary>지금까지 인코더가 낸 프레임 수</summary>
+        public int Made => Volatile.Read(ref _made);
+        public bool Gdi => _useGdi;
 
         public Capture(Streamer s, int mon, int mw, int mh, int w, int h, int fps, int kbps)
         {
@@ -197,6 +248,7 @@ public sealed class Streamer
 
         void Broadcast(byte[] au, bool key)
         {
+            Interlocked.Increment(ref _made);
             lock (_viewers)
             {
                 if (key) _gop.Clear();
@@ -221,7 +273,7 @@ public sealed class Streamer
                 string src = _useGdi
                     ? $"gdigrab" // 아래 Args 에서 쓰지 않음 (입력 장치라서 따로)
                     : $"ddagrab=output_idx={_mon}:framerate={_fps}:draw_mouse=1:dup_frames={(_s._cfg.Lab("lab.idleFrames") ? 0 : 1)},hwdownload,format=bgra";   // 실험실: 화면이 그대로면 프레임을 보내지 않음
-                string args = _useGdi ? GdiArgs(enc, scale) : _s.Args(src, enc, _w, _h, _fps, _kbps, scale);
+                string args = !_s.HasRealScreen ? TestArgs(enc) : _useGdi ? GdiArgs(enc, scale) : _s.Args(src, enc, _w, _h, _fps, _kbps, scale);
                 Native.Child p = null;
                 var started = DateTime.Now;
                 try
@@ -254,6 +306,8 @@ public sealed class Streamer
             var a = _s.Args("[0:v]format=bgra", enc, _w, _h, _fps, _kbps, scale);
             return a.Replace("-hide_banner -nostdin -loglevel error ", $"-hide_banner -nostdin -loglevel error -f gdigrab -framerate {_fps} -draw_mouse 1 -offset_x {r.X} -offset_y {r.Y} -video_size {r.Width}x{r.Height} -i desktop ");
         }
+
+        string TestArgs(string enc) => _s.Args($"[0:v]fps={_fps},format=bgra", enc, _w, _h, _fps, _kbps, true).Replace("-hide_banner -nostdin -loglevel error ", "-hide_banner -nostdin -loglevel error " + TestInput(_mon));
 
         void Pump(Stream s, CancellationToken ct)
         {

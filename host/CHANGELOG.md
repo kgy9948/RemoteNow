@@ -1,5 +1,29 @@
 # FarHand 변경 기록 · Changelog
 
+## 1.8.0 (2026-12-25) — 자리 기억 · 붙여넣기 서랍 · 지켜보기 · Spots, a paste drawer and watching
+- **서비스나 "로그인 화면부터 켜기" 를 쓰는 PC**: 업데이트한 뒤 첫 화면의 **서비스 업데이트** 를 한 번 눌러야 (UAC) 새 기능이 보입니다. 누르기 전에도 쓰던 연결은 그대로 됩니다. 옛 앱으로도 계속 연결됩니다.
+- **자리 기억**: 확대해서 보던 곳을 기억해 두고 한 번 눌러 갑니다. 모니터가 달라도 되고, 집과 밖 어디서 연결해도 같은 목록이 보입니다.
+- **붙여넣기 서랍** (클립보드 안): 자주 보내는 글을 넣어 두고 누르면 PC 의 커서 자리에 바로 붙습니다. 사진도 보낼 수 있습니다. 비밀번호처럼 보이는 글은 넣지 않고, 대신 **한 번만 보내기** 칸이 입력한 뒤 바로 지웁니다.
+- **연결 살펴보기**: 메뉴 아래의 숫자 (fps · ms) 를 누르면 네트워크 · PC · 화면 만들기 · 이 기기 중 어디가 느린지와 할 일을 알려 줍니다.
+- **지켜보기**: 화면의 한 부분을 네모로 고르면 바뀌거나 멈출 때 알려 줍니다 (내보내기 · 내려받기 · 설치). PC 가 그 부분만 견주고 그림은 저장하지 않습니다. 알림은 원격 화면이 열려 있을 때 오고, 연결이 끊기면 PC 가 이어서 지켜보다가 다시 연결할 때 알려 줍니다. PC 첫 화면에 보이고 거기서 끌 수 있습니다.
+- **내 손짓** (제스처 방식): 내가 그린 획에 키 · 글 · 클릭 · 기다리기 · 자리를 차례로 묶습니다. 따라 하며 기록할 수 있고, 기록할 때 친 글자는 저장하지 않습니다. UAC · 잠금 화면에서는 실행하지 않습니다.
+- **두 화면**: 모니터가 둘 이상이면 다른 모니터를 작게 함께 봅니다. 누르면 큰 화면과 바뀝니다.
+- 🧪 실험실 (기본 꺼짐): **한 손 포인터** (엄지로 문질러 화면 전체를), **화면 되감기** (받은 화면의 마지막 30초를 메모리에서만 다시 보기)
+- 고침: Android 앱에서 **파일 보내기** 를 눌러도 아무 일이 없던 문제
+- 비밀번호 관리 앱이 "기록하지 말 것" 으로 표시한 클립보드는 'PC 클립보드 자동으로 받기' 로 보내지 않습니다
+
+---
+- **PCs that use the service or start from the sign-in screen**: after updating, press **Update service** once on the first page (UAC) to get the new features. Everything you already use works before that, and older apps can still connect.
+- **Spots**: remember a zoomed place and go back with one tap, on any monitor. The same list shows whether you connect at home or from outside.
+- **Paste drawer** (in Clipboard): keep texts you send often and tap one to paste it at the cursor on the PC. Pictures can be sent too. Text that looks like a password is not kept; **Send once** types it and clears it.
+- **Connection check**: tap the numbers (fps, ms) under the menu to see what is slow (network, PC, making the picture or this device) and what to do.
+- **Watch**: draw a box around a part of the screen and get told when it changes or stops moving (exports, downloads, installs). The PC compares only that part and saves no pictures. The alert comes while the remote screen is open; if the connection drops, the PC keeps watching and tells you when you reconnect. It is listed on the first page on the PC and can be stopped there.
+- **My gestures** (gesture mode): tie keys, text, clicks, waits and spots to a stroke you draw. You can record by doing it once; text typed while recording is not kept. They do not run on UAC or the lock screen.
+- **Two screens**: with two or more monitors, see another one small beside the main view. Tap to swap.
+- 🧪 Labs (off by default): **one-hand pointer** (reach the whole screen with your thumb) and **rewind the screen** (the last 30 seconds received, in memory only)
+- Fixed: **Send file** did nothing in the Android app
+- Clipboard content that a password manager marks as private is no longer sent by "Receive the PC clipboard automatically"
+
 ## 1.7.2 (2026-12-25) — 설정을 바꾸면 창이 다시 열림 · The window comes back after a change
 - 실행 방식이나 "로그인 화면부터 켜기" 를 바꾸면 창이 알림 영역으로 숨어 꺼진 것처럼 보이던 것을 고쳤습니다. 적용하는 동안 안내가 나오고, 창이 다시 열립니다
 

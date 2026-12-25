@@ -21,6 +21,9 @@ public sealed class Status
     public bool NoPin { get; set; }
     public bool Upnp { get; set; } public string UpnpState { get; set; }
     public bool P2p { get; set; } public string P2pCode { get; set; } public string P2pState { get; set; }
+    /// <summary>기기가 지켜보고 있는 화면 부분 (1.8.0 부터: 옛 서비스는 주지 않음)</summary>
+    public List<Watch> Watches { get; set; } = new();
+    public sealed class Watch { public string DeviceId { get; set; } public string Device { get; set; } public DateTime Since { get; set; } public string Mode { get; set; } }
     public List<Addr> Addresses { get; set; } = new(); public List<Dev> Devices { get; set; } = new(); public List<Sess> Sessions { get; set; } = new();
     public sealed class Addr { public string Ip { get; set; } public string Kind { get; set; } public string Name { get; set; } }
     public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } }
@@ -37,6 +40,7 @@ public interface ICore
     void SetNoPin(bool on);
     void SetUpnp(bool on);
     void SetP2p(bool on, bool newCode = false);
+    void StopWatch(string deviceId);
     event Action Changed;
 }
 
@@ -91,6 +95,7 @@ public static class PipeHost
                         case "labrevert": core.RevertLabs(); break;
                         case "nopin": core.SetNoPin((bool?)n["on"] ?? false); break;
                         case "upnp": core.SetUpnp((bool?)n["on"] ?? false); break;
+                        case "watchstop": core.StopWatch((string)n["id"]); break;
                         case "p2p": core.SetP2p((bool?)n["on"] ?? false, (bool?)n["renew"] ?? false); break;
                     }
                     w.WriteLine(JsonSerializer.Serialize(core.GetStatus()));
@@ -151,6 +156,7 @@ public sealed class PipeCore : ICore
     public void RevertLabs() => Ask(new { op = "labrevert" });
     public void SetNoPin(bool on) => Ask(new { op = "nopin", on });
     public void SetUpnp(bool on) => Ask(new { op = "upnp", on });
+    public void StopWatch(string deviceId) => Ask(new { op = "watchstop", id = deviceId });
     public void SetP2p(bool on, bool newCode = false) => Ask(new { op = "p2p", on, renew = newCode });
 }
 
@@ -305,6 +311,7 @@ public static class ServiceSetup
             foreach (var f in new[] { "remotenow.pfx", "remotenow.key" })
                 if (File.Exists(Path.Combine(Config.Dir, f)) && !File.Exists(Path.Combine(dir, f))) File.Copy(Path.Combine(Config.Dir, f), Path.Combine(dir, f), true);
             File.WriteAllText(svcFile, File.ReadAllText(Path.Combine(Config.Dir, "config.json")));
+            DeviceStore.Merge(Config.Dir, dir);
 
             if (Running) { Sc($"stop {Program.ServiceName}"); for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200); }
             BootTask.StopRunning();
@@ -355,6 +362,7 @@ public static class ServiceSetup
             {
                 var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(svcCfg), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
                 if (c != null) { c.RunMode = "admin"; c.Save(); }
+                DeviceStore.Merge(Program.ServiceDir, Config.Dir);
             }
             Log.Write("서비스 해제");
             return true;

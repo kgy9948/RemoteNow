@@ -6,7 +6,9 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
 import android.os.Environment
@@ -19,6 +21,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -66,6 +69,12 @@ class ViewerActivity : Activity() {
         } catch (_: Exception) { false }
         /** PC 에서 파일 받기: PC 인증서 지문을 확인하며 받아 다운로드/RemoteNow 에 저장 */
         @JavascriptInterface fun download(path: String, name: String) { if (path.startsWith("/api/download/")) thread { fetch(path, safe(name)) } }
+        /** 이 앱이 할 수 있는 것 (페이지는 여기 있는 것만 씀: 옛 앱에는 이 함수가 없음) */
+        @JavascriptInterface fun features(): String = "files,notify"
+        /** 지켜보기: 알림 허용은 처음 쓸 때 한 번만 물음 */
+        @JavascriptInterface fun askNotify() = runOnUiThread { WatchNote.ask(this@ViewerActivity) }
+        /** 지켜보기 결과 알림 (제목은 앱이 정하고, 3초에 한 번까지) */
+        @JavascriptInterface fun notify(title: String, text: String) = WatchNote.show(this@ViewerActivity, text)
         /** 실험실: PC 클립보드 자동으로 받기 */
         @JavascriptInterface fun setClip(t: String) = runOnUiThread {
             try { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("FarHand", t)) } catch (_: Exception) { }
@@ -126,7 +135,7 @@ class ViewerActivity : Activity() {
             settings.loadWithOverviewMode = false
             addJavascriptInterface(Bridge(), "RNAndroid")
             webViewClient = Client()
-            webChromeClient = WebChromeClient()   // 페이지의 확인 창(confirm) 등이 앱에서도 뜨게
+            webChromeClient = Chrome()   // 페이지의 확인 창(confirm) · 파일 고르기가 앱에서도 뜨게
             // 메뉴 · 패널이 노치나 시스템 바 밑으로 들어가지 않게: 가려지는 영역을 CSS 변수 (--rn-in-*) 로 알림
             setOnApplyWindowInsetsListener { v, ins ->
                 val i = ins.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
@@ -143,6 +152,29 @@ class ViewerActivity : Activity() {
         immersive()
         web.loadUrl(startUrl())
     }
+
+    // 파일 보내기 · 사진 보내기: 시스템의 파일 고르기 화면 (권한 없이, 고른 것만 읽음)
+    private var picking: ValueCallback<Array<Uri>>? = null
+    inner class Chrome : WebChromeClient() {
+        override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            picking?.onReceiveValue(null); picking = cb
+            val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(params.acceptTypes.firstOrNull { it.contains('/') } ?: "*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+            return try { @Suppress("DEPRECATION") startActivityForResult(i, PICK); true } catch (_: Exception) { picking = null; false }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code != PICK) return
+        val many = data?.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } }
+        // content: 만 (다른 앱이 file: 주소로 이 앱의 내부 파일을 가리키지 못하게)
+        val uris = (many ?: listOfNotNull(data?.data)).filter { it.scheme == "content" && it.authority != "$packageName.fileprovider" }
+        picking?.onReceiveValue(if (result == RESULT_OK && uris.isNotEmpty()) uris.toTypedArray() else null); picking = null
+    }
+    private companion object { const val PICK = 41 }
 
     private fun immersive() {
         window.setDecorFitsSystemWindows(false)
@@ -177,6 +209,7 @@ class ViewerActivity : Activity() {
 
     // 🧪 실험실: 원격 화면이 보이는 동안만 (화면을 떠나면 바로 원래대로)
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    override fun onResume() { super.onResume(); WatchNote.seen(this) }
     override fun onStart() { super.onStart(); Labs.animOff(this); wifiLock = Labs.wifiLock(this) }
     override fun onStop() { try { wifiLock?.release() } catch (_: Exception) { }; wifiLock = null; Labs.restore(this); super.onStop() }
 

@@ -112,7 +112,7 @@ public sealed class MainWindow : Form
         "home" => JsonSerializer.Serialize(new
         {
             status.Mode, status.Error, status.Version, HasFfmpeg = !string.IsNullOrEmpty(status.Ffmpeg),
-            status.Addresses, status.Port, status.Fingerprint, status.Sessions
+            status.Addresses, status.Port, status.Fingerprint, status.Sessions, status.Watches
         }),
         "devices" => JsonSerializer.Serialize(status.Devices),
         _ => null
@@ -240,6 +240,8 @@ public sealed class MainWindow : Form
         if (st.Mode == "system" && !string.IsNullOrEmpty(st.Version) && st.Version != Program.Version)
         {
             P(string.Format(T("서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인)."), st.Version, Program.Version), Warn);
+            if (System.Version.TryParse(st.Version, out var sv) && sv < new Version(1, 8, 0))
+                P(T("바꾸기 전까지 연결한 기기에서는 1.8.0 의 새 기능 (자리 기억 · 붙여넣기 서랍 · 연결 살펴보기 · 지켜보기 · 내 손짓 · 두 화면) 이 보이지 않거나 일부만 됩니다. 지금까지 쓰던 연결은 그대로 됩니다."));
             Row(Btn(T("서비스 업데이트"), (s, e) => { if (!ServiceSetup.RunElevated(Config.Load().RunMode == "boottask" ? "--install-boottask" : "--install-service")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); }, true));
         }
         if (st.Mode != "system" && string.IsNullOrEmpty(st.Ffmpeg))
@@ -269,6 +271,16 @@ public sealed class MainWindow : Form
             Row(Inline(s.Device, Fg, 10f, true), Inline($"{s.Ip} · {s.Since:HH:mm}", Sub, 9f), Btn(T("끊기"), (o, e) => _core.Kick(id)));
         }
         if (st.Sessions.Count == 0) P(T("없음"));
+        if (st.Watches is { Count: > 0 })
+        {
+            Sec(T("기기가 지켜보는 화면"));
+            foreach (var w in st.Watches)
+            {
+                var id = w.DeviceId;
+                Row(Inline(w.Device, Fg, 10f, true), Inline(string.Format(T("화면 한 부분이 {0} 알림 · {1:HH:mm} 부터"), w.Mode == "stop" ? T("멈추면") : T("바뀌면"), w.Since), Sub, 9f), Btn(T("그만"), (o, e) => _core.StopWatch(id)));
+            }
+            P(T("그 부분만 메모리에서 견주고 그림은 저장하지 않습니다. 기기와 연결이 끊겨도 이어집니다."));
+        }
     }
 
     void UpdatePinLabel(Status st)

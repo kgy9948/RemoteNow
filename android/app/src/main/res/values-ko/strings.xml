@@ -75,4 +75,6 @@
     <string name="setup_update">하루 한 번 새 버전 확인</string>
     <string name="setup_add">PC 추가</string>
     <string name="boot_anim">앱을 켤 때 부팅 애니메이션 보기</string>
+    <string name="watch_channel">PC 화면 지켜보기</string>
+    <string name="watch_title">FarHand · 지켜보던 화면</string>
 </resources>

@@ -263,6 +263,7 @@ public static class Screens
 
     public static List<Mon> List()
     {
+        if (Program.TestScreen != null) return new() { new("TEST1", new(0, 0, 1920, 1080), true), new("TEST2", new(1920, 0, 1280, 720), false) };
         var list = new List<Mon>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr hdc, ref RECTW r, IntPtr d) =>
         {

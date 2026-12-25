@@ -15,9 +15,10 @@ public static class Shot
             Fingerprint = "6AFD9A9DC9486B48AD704139E1A2B3C4D5E6F708192A3B4C5D6E7F8091A2B3C4", Ffmpeg = @"C:\ffmpeg\ffmpeg.exe", Encoder = "h264_amf", Version = Program.Version,
             Addresses = new() { new() { Ip = "192.168.0.10", Kind = "lan", Name = "Wi-Fi" }, new() { Ip = "100.64.0.10", Kind = "vpn", Name = "Tailscale" } },
             Devices = new() { new() { Id = "a", Name = "Galaxy Tab S9", LastSeen = DateTime.Now.AddMinutes(-3) }, new() { Id = "b", Name = "Galaxy S24 Ultra", LastSeen = DateTime.Now.AddDays(-1) } },
+            Watches = new() { new() { DeviceId = "a", Device = "Galaxy Tab S9", Since = DateTime.Now.AddMinutes(-4), Mode = "stop" } },
             Sessions = new() { new() { Id = "s", Device = "Galaxy Tab S9", Ip = "192.168.0.21", Since = DateTime.Now.AddMinutes(-12) } }
         };
-        public void NewPin() { } public void Forget(string id) { } public void Kick(string id) { } public void SetName(string n) { } public void SetQuality(int w, int f, int k) { } public void SetLab(string key, bool on) { } public void RevertLabs() { } public void SetNoPin(bool on) { } public void SetUpnp(bool on) { } public void SetP2p(bool on, bool newCode = false) { }
+        public void NewPin() { } public void Forget(string id) { } public void Kick(string id) { } public void SetName(string n) { } public void SetQuality(int w, int f, int k) { } public void SetLab(string key, bool on) { } public void RevertLabs() { } public void SetNoPin(bool on) { } public void SetUpnp(bool on) { } public void StopWatch(string deviceId) { } public void SetP2p(bool on, bool newCode = false) { }
     }
 
     public static string Mode;   // 스크린샷: 실행 방식 라디오

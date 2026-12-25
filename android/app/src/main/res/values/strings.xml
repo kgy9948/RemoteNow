@@ -76,4 +76,6 @@
     <string name="setup_update">Check for a new version once a day</string>
     <string name="setup_add">Add a PC</string>
     <string name="boot_anim">Play the startup animation when the app opens</string>
+    <string name="watch_channel">Watching the PC screen</string>
+    <string name="watch_title">FarHand: the part you watched</string>
 </resources>

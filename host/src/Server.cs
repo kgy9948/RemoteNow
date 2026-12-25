@@ -19,7 +19,7 @@ namespace RemoteNow;
 public sealed class Session
 {
     public string Id = Guid.NewGuid().ToString("N")[..8];
-    public string Device, Ip, Kind;
+    public string Device, DeviceId, Ip, Kind;
     public DateTime Since = DateTime.Now;
     public bool Kicked;   // PC 쪽에서 끊음 (실험실 '연결이 끝나면 잠그기' 에서 뺌)
     public CancellationTokenSource Cts = new();
@@ -39,7 +39,16 @@ public sealed class Server
     public event Action SessionsChanged;
     public string Error { get; private set; }
 
-    public Server(Config cfg, Auth auth, Streamer stream) { _cfg = cfg; _auth = auth; _stream = stream; }
+    public readonly DeviceStore Store; public readonly Watcher Watch;
+    /// <summary>이 PC 가 알아듣는 새 명령 (기기는 여기 있는 것만 쓴다: 옛 PC 에는 이 목록이 없음)</summary>
+    static readonly string[] Features = { "store", "clipack", "pic", "health", "watch", "pip" };
+
+    public Server(Config cfg, Auth auth, Streamer stream)
+    {
+        _cfg = cfg; _auth = auth; _stream = stream;
+        Store = new DeviceStore(() => { lock (cfg.Devices) return cfg.Devices.Select(d => d.Id).ToList(); });
+        Watch = new Watcher(stream);
+    }
 
     public async Task StartAsync()
     {
@@ -168,14 +177,15 @@ public sealed class Server
         string kind = (string)hello["kind"] ?? "input";
         var rip = ctx.Connection.RemoteIpAddress;
         bool viaP2p = rip != null && System.Net.IPAddress.IsLoopback(rip) && ctx.Request.Headers["X-RN-Via"] == "p2p";
-        var s = new Session { Device = dev.Name, Ip = viaP2p ? "P2P" : rip?.MapToIPv4().ToString(), Kind = kind };
+        var s = new Session { Device = dev.Name, DeviceId = dev.Id, Ip = viaP2p ? "P2P" : rip?.MapToIPv4().ToString(), Kind = kind };
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(s.Cts.Token, ctx.RequestAborted);
         Sessions[s.Id] = s;
         if (kind == "input") Log.Write($"연결: {dev.Name} ({s.Ip})");
         SessionsChanged?.Invoke();
         try
         {
-            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "auth", ok = true, name = _cfg.HostName, mode = Program.Mode, admin = Native.IsAdmin, system = Native.IsSystem, version = Program.Version, mac = kind == "input" ? NetAddrs.Macs() : null, p2p = kind == "input" && _cfg.P2p ? _cfg.P2pCode : null }), WebSocketMessageType.Text, true, linked.Token);
+            await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "auth", ok = true, name = _cfg.HostName, mode = Program.Mode, admin = Native.IsAdmin, system = Native.IsSystem, version = Program.Version, mac = kind == "input" ? NetAddrs.Macs() : null, p2p = kind == "input" && _cfg.P2p ? _cfg.P2pCode : null, features = Features }), WebSocketMessageType.Text, true, linked.Token);
+            if (kind == "pic") { await Picture(ws, dev, linked.Token); return; }
             if (kind != "input")   // 화면 · 소리는 보내기만 함 → 끊김(닫기 프레임)을 알아채려면 따로 읽어야 한다
                 _ = Task.Run(async () =>
                 {
@@ -186,9 +196,9 @@ public sealed class Server
                 });
             switch (kind)
             {
-                case "video": await _stream.Serve(ws, (int?)hello["mon"] ?? -1, (string)hello["q"], linked.Token); break;
+                case "video": await _stream.Serve(ws, (int?)hello["mon"] ?? -1, (string)hello["q"], s.Id, dev.Id, linked.Token); break;
                 case "audio": await _audio.Serve(ws, linked.Token); break;
-                default: await InputLoop(ws, dev.Name, linked.Token); break;
+                default: await InputLoop(ws, dev, linked.Token); break;
             }
         }
         catch (OperationCanceledException) { }
@@ -221,10 +231,49 @@ public sealed class Server
         });
     }
 
-    async Task InputLoop(WebSocket ws, string device, CancellationToken ct)
+    // ── 사진 보내기 (kind "pic"): 기기가 고른 그림 하나를 PC 클립보드로. 조작 연결과 따로라서 큰 그림도 마우스를 늦추지 않는다 ──
+    const int MaxPicBytes = 16 << 20;
+    readonly SemaphoreSlim _picGate = new(1, 1);
+    async Task Picture(WebSocket ws, PairedDevice dev, CancellationToken ct)
     {
-        string lastDesk = null;
+        string err = null; int w = 0, h = 0;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct); limit.CancelAfter(TimeSpan.FromMinutes(2));
+        await _picGate.WaitAsync(limit.Token);
+        try
+        {
+            using var ms = new MemoryStream(); var buf = new byte[64 * 1024];
+            while (true)
+            {
+                var r = await ws.ReceiveAsync(buf, limit.Token);
+                if (r.MessageType == WebSocketMessageType.Close) return;
+                if (ms.Length + r.Count > MaxPicBytes) { err = "size"; break; }
+                ms.Write(buf, 0, r.Count);
+                if (r.EndOfMessage) break;
+            }
+            if (err == null)
+                try
+                {
+                    ms.Position = 0;
+                    using var img = System.Drawing.Image.FromStream(ms, false, false);   // 크기를 먼저 보고
+                    w = img.Width; h = img.Height;
+                    if (w < 1 || h < 1 || (long)w * h > 40_000_000) err = "size";
+                    else { using var bmp = new System.Drawing.Bitmap(img); if (!Clip.SetImage(bmp)) err = "clipboard"; }
+                }
+                catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or System.Runtime.InteropServices.ExternalException) { err = "format"; }
+            Log.Write(err == null ? $"사진을 클립보드로: {w}×{h}, {ms.Length / 1024} KB ({dev.Name})" : $"사진을 받지 못함: {err} ({dev.Name})");
+        }
+        finally { _picGate.Release(); }
+        await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { t = "pic", ok = err == null, error = err, w, h }), WebSocketMessageType.Text, true, limit.Token);
+    }
+
+    async Task InputLoop(WebSocket ws, PairedDevice dev, CancellationToken ct)
+    {
+        string device = dev.Name, lastDesk = null;
         CancellationTokenSource clipWatch = null;
+        CpuMeter cpu = null; long lastHealth = 0, lastWatch = 0; var logged = new HashSet<string>();
+        void OnWatch(string id) { if (id == dev.Id) _ = Task.Run(async () => { try { await SendLocked(ws, Watch.For(id), ct); } catch { } }); }
+        Watch.Changed += OnWatch;
+        try {
         using var deskTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
         var push = Task.Run(async () =>
         {
@@ -246,8 +295,42 @@ public sealed class Server
             switch ((string)n?["t"])
             {
                 case "ping": await SendLocked(ws, new { t = "pong", c = (double?)n["c"] ?? 0 }, ct); break;
-                case "clip.set": Clip.Set((string)n["text"] ?? ""); break;
-                case "clip.get": await SendLocked(ws, new { t = "clip", text = Clip.Get() ?? "" }, ct); break;
+                case "clip.set":
+                    if (n["ack"] is { } ack)   // 새 기기: 클립보드에 들어간 뒤에 알려 줌 (바로 붙여 넣을 수 있게)
+                    {
+                        bool ok = Clip.SetNow((string)n["text"] ?? "");
+                        await SendLocked(ws, new { t = "clip.ok", ack = (int?)ack ?? 0, ok }, ct);
+                    }
+                    else Clip.Set((string)n["text"] ?? "");
+                    break;
+                case "clip.get": { var c = Clip.Read(); await SendLocked(ws, new { t = "clip", text = c.text ?? "", hidden = c.hidden }, ct); break; }
+                case "store.get": await SendLocked(ws, new { t = "store", v = Store.Get(dev.Id).ToDictionary(k => k.Key, k => new { v = k.Value.V, at = k.Value.At }) }, ct); break;
+                case "store.set":
+                {
+                    string key = (string)n["k"], why = Store.Set(dev.Id, key, (string)n["v"], (long?)(double?)n["at"] ?? 0);
+                    if (why != null && why != "old") Log.Write($"기기 자료를 받지 않음: {why} ({device})");
+                    else if (why == null && logged.Add(key)) Log.Write($"기기 자료 저장: {key} ({device})");
+                    await SendLocked(ws, new { t = "store.ok", k = key, error = why }, ct);
+                    break;
+                }
+                case "health":   // 연결 살펴보기: 이 기기가 보는 화면의 상태 (1초에 한 번까지)
+                {
+                    if (Environment.TickCount64 - lastHealth < 900) break;
+                    lastHealth = Environment.TickCount64;
+                    if (cpu == null) { cpu = new CpuMeter(); Log.Write($"연결 살펴보기: {device}"); await Task.Delay(200, ct); }
+                    var st = _stream.Stat((string)n["sid"], dev.Id); int load = cpu.Read();
+                    if (st != null) await SendLocked(ws, st.Take(load, _stream.Encoder, _stream.IdleSkip), ct);
+                    break;
+                }
+                case "watch.get": await SendLocked(ws, Watch.For(dev.Id), ct); break;
+                case "watch.stop": Watch.Stop(dev.Id); break;
+                case "watch.start":
+                {
+                    string why = Environment.TickCount64 - lastWatch < 500 ? "busy" : Watch.Start(dev, (int?)n["mon"] ?? 0, (double?)n["x"] ?? 0, (double?)n["y"] ?? 0, (double?)n["w"] ?? 0, (double?)n["h"] ?? 0, (string)n["mode"], (int?)n["secs"] ?? 10, (string)n["sense"]);
+                    lastWatch = Environment.TickCount64;
+                    if (why != null) await SendLocked(ws, new { t = "watch", state = "refused", why }, ct);
+                    break;
+                }
                 case "files.get": await SendLocked(ws, Offer(device), ct); break;
                 case "clip.watch":   // 실험실: PC 클립보드가 바뀌면 기기로 보냄 (기기가 켰을 때만)
                     clipWatch?.Cancel(); clipWatch = null;
@@ -256,15 +339,16 @@ public sealed class Server
                         var cw = clipWatch = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         _ = Task.Run(async () =>
                         {
-                            string last = Clip.Get();
+                            string last = Clip.Read().text;
                             try
                             {
                                 while (!cw.IsCancellationRequested)
                                 {
                                     await Task.Delay(1500, cw.Token);
-                                    var now = Clip.Get();
+                                    var (now, hidden) = Clip.Read();
                                     if (now == null || now == last) continue;
                                     last = now;
+                                    if (hidden) continue;   // 비밀번호 관리 앱 등이 가려 달라고 표시한 것은 저절로 보내지 않음
                                     if (now.Length > 0 && now.Length <= 100_000) await SendLocked(ws, new { t = "clip", text = now, auto = true }, cw.Token);
                                 }
                             }
@@ -275,7 +359,8 @@ public sealed class Server
                 default: Input.Handle(n); break;
             }
         }
-        clipWatch?.Cancel();
+        }
+        finally { Watch.Changed -= OnWatch; clipWatch?.Cancel(); }
     }
 
     readonly SemaphoreSlim _sendGate = new(1, 1);
@@ -302,6 +387,7 @@ public sealed class Server
 
     public void Kick(string id = null)
     {
+        if (id == null) Watch.StopAll(); else if (Sessions.TryGetValue(id, out var k)) Watch.Stop(k.DeviceId, "PC 에서 끊음");
         foreach (var s in Sessions.Values) if (id == null || s.Id == id) try { s.Kicked = true; s.Cts.Cancel(); } catch { }
     }
 }
@@ -317,10 +403,36 @@ public static class Clip
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
     }
-    public static void Set(string text) { if (text.Length > 0 && text.Length < 1_000_000) Q.Add(() => System.Windows.Forms.Clipboard.SetText(text)); }
+    // 개발 시험용(--test-screen): 진짜 클립보드를 건드리지 않고 fake-clip.json 하나로
+    sealed class FakeClip { public string text { get; set; } public bool hidden { get; set; } public string image { get; set; } }
+    static bool Fake => Program.TestScreen != null;
+    static string FakeFile => Path.Combine(Config.Dir, "fake-clip.json");
+    static bool WriteFake(FakeClip c) { File.WriteAllText(FakeFile, JsonSerializer.Serialize(c)); return true; }
+
+    public static void Set(string text) { if (text.Length > 0 && text.Length < 1_000_000) { if (Fake) WriteFake(new() { text = text }); else Q.Add(() => System.Windows.Forms.Clipboard.SetText(text)); } }
+    /// <summary>넣고 끝날 때까지 기다림. 들어갔으면 true</summary>
+    public static bool SetNow(string text) => text.Length > 0 && text.Length < 1_000_000 && (Fake ? WriteFake(new() { text = text }) : Wait(() => System.Windows.Forms.Clipboard.SetText(text)));
+    public static bool SetImage(System.Drawing.Bitmap b) => Fake ? WriteFake(new() { image = $"{b.Width}x{b.Height}" }) : Wait(() => System.Windows.Forms.Clipboard.SetImage(b));
+    static bool Wait(Action a)
+    {
+        bool ok = false; var done = new ManualResetEventSlim();
+        Q.Add(() => { try { a(); ok = true; } finally { done.Set(); } });
+        return done.Wait(4000) && ok;
+    }
+
+    /// <summary>비밀번호 관리 앱 등이 '기록하지 말 것' 으로 표시해 둔 내용인지</summary>
+    public static bool IsHidden(System.Windows.Forms.IDataObject d)
+    {
+        if (d == null) return false;
+        foreach (var f in new[] { "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore" }) if (d.GetDataPresent(f, false)) return true;
+        foreach (var f in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+            if (d.GetDataPresent(f, false) && d.GetData(f, false) is MemoryStream m && m.Length >= 4 && BitConverter.ToInt32(m.ToArray(), 0) == 0) return true;
+        return false;
+    }
     /// <summary>PC 클립보드에 복사된 파일들 (탐색기에서 Ctrl+C). 폴더는 세기만 한다</summary>
     public static (List<string> files, int dirs) GetFiles()
     {
+        if (Fake) return (new List<string>(), 0);
         (List<string>, int) r = (new List<string>(), 0); using var done = new ManualResetEventSlim();
         Q.Add(() =>
         {
@@ -336,12 +448,12 @@ public static class Clip
         });
         return done.Wait(3000) ? r : (new List<string>(), 0);
     }
-    public static string Get()
+    public static (string text, bool hidden) Read()
     {
-        string r = null; using var done = new ManualResetEventSlim();
-        Q.Add(() => { try { r = System.Windows.Forms.Clipboard.ContainsText() ? System.Windows.Forms.Clipboard.GetText() : ""; } finally { done.Set(); } });
-        done.Wait(3000);
-        return r;
+        if (Fake) { try { var c = JsonSerializer.Deserialize<FakeClip>(File.ReadAllText(FakeFile)); return (c.text ?? "", c.hidden); } catch { return ("", false); } }
+        string r = null; bool hidden = false;
+        Wait(() => { if (System.Windows.Forms.Clipboard.ContainsText()) { hidden = IsHidden(System.Windows.Forms.Clipboard.GetDataObject()); r = System.Windows.Forms.Clipboard.GetText(); } else r = ""; });
+        return (r, hidden);
     }
 }
 

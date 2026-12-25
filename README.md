@@ -19,6 +19,8 @@
   - 일반 — UAC 없이 켜짐. 관리자 권한 창 · UAC 는 조작 불가 (Windows 의 UIPI)
   - 관리자 — 로그온 때 작업 스케줄러로 관리자 권한 시작 (UAC 창 없음). 관리자 창까지 조작
   - 관리자 + 서비스 — Windows 서비스(SYSTEM)가 사용자 세션에 에이전트를 띄움. **UAC 확인 창 · 잠금 화면 · Ctrl+Alt+Del** 까지 보고 조작, 로그인 전에도 연결
+- **자리 기억** (확대한 곳을 한 번 눌러 가기) · **붙여넣기 서랍** (자주 보내는 글 · 사진, 비밀번호는 남기지 않음) · **연결 살펴보기** (어디가 느린지)
+- **지켜보기** (화면 한 부분이 바뀌거나 멈추면 알림) · **내 손짓** (내 획 = 내가 정한 차례) · **두 화면** (다른 모니터를 작게 함께)
 - 하드웨어 H.264 (AMD AMF · NVIDIA NVENC · Intel QSV, 없으면 x264), 화질 4단계, 모니터 고르기
 - 소리 · 클립보드 주고받기 · 파일 보내기 · 특수 키(Ctrl+Alt+Del, Win, 고정 수정 키) · 물리 키보드 · 한글 입력
 - 받는 쪽: **Android 앱**, **다른 PC 의 FarHand**, **웹 브라우저** (Chrome · Edge · Safari 의 WebCodecs)
@@ -59,11 +61,12 @@
 ## 빌드
 - PC: .NET SDK 10 — `cd host` → `dotnet build -c Release`
 - Android: JDK 17 + Android SDK — `cd android` → `gradlew assembleRelease` (서명 키는 `android/signing/keystore.properties`, 저장소에 없음)
+- 시험: `node --test tests/more.test.js` · `dotnet run -c Release --project tests/unit` · 가짜 화면으로 도는 시험은 `tests/host.test.js` 의 첫 줄
 - 릴리스 파일: `tools\package.ps1` (설치 프로그램 껍데기는 [TapDeck](https://github.com/kgy9948/TapDeck) 저장소의 `installer`)
 
 화면 스트리밍 · 입력 주입은 [TapDeck](https://github.com/kgy9948/TapDeck) 엔진을 다듬어 가져왔습니다.
 
 ## English
-FarHand streams your Windows PC to an Android phone or tablet, another PC or any modern browser, straight over your Wi-Fi or Tailscale (no relay). Pick how touch becomes input: **touch mouse** (tap = click, drag = drag, long press = right click), **touch** (real Windows multi-touch), **drag mouse** (a trackpad: left/right click by finger count or by screen half, two-finger scroll, tap-and-drag) or **gesture mouse** (stroke gestures for task view, desktop, back/forward, Alt+Tab, copy/paste, three-finger volume, plus an air mouse). Run it normally, as administrator (Task Scheduler, no UAC prompt), or as a **SYSTEM service** that can see and control **UAC prompts, the lock screen and Ctrl+Alt+Del**. Hardware H.264, sound, clipboard, file transfer both ways, screenshots, view-only mode, a remote power menu (lock, sign out, sleep, restart, shut down), Wake-on-LAN, monitor picker, PIN pairing and a pinned self-signed certificate. The Android app updates itself. Labs (off by default): auto quality, automatic PC clipboard, lock on disconnect, skip idle frames, volume-key clicks, keep awake during sessions, highest refresh rate, and ⚙ system tuning with a warning, exact backup and Revert all (Windows animations and Wi-Fi power saving off during sessions on the PC; Wi-Fi low latency and system animations off on Android). Windows 10/11.
+FarHand streams your Windows PC to an Android phone or tablet, another PC or any modern browser, straight over your Wi-Fi or Tailscale (no relay). Pick how touch becomes input: **touch mouse** (tap = click, drag = drag, long press = right click), **touch** (real Windows multi-touch), **drag mouse** (a trackpad: left/right click by finger count or by screen half, two-finger scroll, tap-and-drag) or **gesture mouse** (stroke gestures for task view, desktop, back/forward, Alt+Tab, copy/paste, three-finger volume, plus an air mouse). Run it normally, as administrator (Task Scheduler, no UAC prompt), or as a **SYSTEM service** that can see and control **UAC prompts, the lock screen and Ctrl+Alt+Del**. Hardware H.264, sound, clipboard, file transfer both ways, screenshots, view-only mode, a remote power menu (lock, sign out, sleep, restart, shut down), Wake-on-LAN, monitor picker, PIN pairing and a pinned self-signed certificate. The Android app updates itself. Labs (off by default): auto quality, automatic PC clipboard, lock on disconnect, skip idle frames, volume-key clicks, keep awake during sessions, highest refresh rate, and ⚙ system tuning with a warning, exact backup and Revert all (Windows animations and Wi-Fi power saving off during sessions on the PC; Wi-Fi low latency and system animations off on Android). New in 1.8: **spots** (go back to a zoomed place with a tap), a **paste drawer** that never keeps passwords, a **connection check**, **watch** (get told when a part of the screen changes or stops), **your own gestures** and a **small second screen**. Windows 10/11.
 
 MIT License · NAMU.LABS · see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
