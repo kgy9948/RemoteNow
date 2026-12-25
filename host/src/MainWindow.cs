@@ -233,7 +233,7 @@ public sealed class MainWindow : Form
         if (!boot && (ServiceSetup.Installed || Config.Load().RunMode == "boottask"))
         {
             P(T("부팅 실행이 등록되어 있지만 지금 돌고 있지 않습니다 (업데이트 · 삭제로 파일이 바뀌었을 수 있음). 다시 등록하세요."), Bad);
-            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!ServiceSetup.RunElevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); else Restart("--tray"); }, true));
+            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!ServiceSetup.RunElevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); else { WaitAgent(); Restart("--page home"); } }, true));
         }
         else if (!boot) Row(Btn(T("로그인 화면부터 켜기 (UAC)"), (s, e) => ApplyMode("boottask"), true));
         if (st.NoPin) P(T("⚠ PIN 없이 바로 연결이 켜져 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 PIN 없이 이 PC 를 조작할 수 있습니다. (설정 › 보안 에서 끄기)"), Bad);
@@ -588,7 +588,8 @@ public sealed class MainWindow : Form
             if (!ServiceSetup.RunElevated(arg)) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); Show("settings"); return; }
             Startup.SetRun(true);
             if (Startup.TaskExists) ElevatedTask(false);
-            Restart("--tray");
+            WaitAgent();
+            Restart("--page home");   // 창을 다시 띄움: 알림 영역으로 숨으면 꺼진 것처럼 보임
             return;
         }
         if ((ServiceSetup.Installed || BootTask.Exists) && !ServiceSetup.RunElevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "FarHand"); Show("settings"); return; }
@@ -604,7 +605,7 @@ public sealed class MainWindow : Form
         {
             if (Startup.TaskExists) ElevatedTask(false);
             Startup.SetRun(true);
-            Restart("");
+            Restart("--page settings");
         }
     }
 
@@ -630,6 +631,13 @@ public sealed class MainWindow : Form
             _exiting = true; Close();
         }
         catch { MessageBox.Show(this, T("관리자 권한으로 다시 시작하지 못했습니다 (UAC 취소)."), "FarHand"); }
+    }
+
+    /// <summary>새로 등록한 서비스 쪽이 연결을 받을 때까지 창을 그대로 둠 (먼저 닫으면 몇 초 동안 앱이 꺼진 것처럼 보임)</summary>
+    void WaitAgent()
+    {
+        Text = "FarHand · " + T("적용하는 중… 창이 잠깐 닫혔다가 다시 열립니다"); UseWaitCursor = true; _flow.Enabled = false;
+        for (int i = 0; i < 100 && !BootTask.AgentUp && !ServiceSetup.Running; i++) { Application.DoEvents(); Thread.Sleep(100); }
     }
 
     void Restart(string args)

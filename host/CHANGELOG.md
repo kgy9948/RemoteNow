@@ -1,5 +1,11 @@
 # FarHand 변경 기록 · Changelog
 
+## 1.7.2 (2026-12-25) — 설정을 바꾸면 창이 다시 열림 · The window comes back after a change
+- 실행 방식이나 "로그인 화면부터 켜기" 를 바꾸면 창이 알림 영역으로 숨어 꺼진 것처럼 보이던 것을 고쳤습니다. 적용하는 동안 안내가 나오고, 창이 다시 열립니다
+
+---
+- Changing how FarHand runs, or starting it from the sign-in screen, used to hide the window in the notification area as if it had closed. It now says that the change is being applied and opens the window again
+
 ## 1.7.1 (2026-12-25) — 로그인 화면부터 켜 두기 수정 · Fix for starting at the sign-in screen
 - **1.7.0 으로 업데이트한 뒤 원격 연결이 꺼지던 문제를 고쳤습니다.** 서비스나 "로그인 화면부터 켜기" 를 쓰는 PC 에서만 생겼습니다. 이미 꺼졌다면 첫 화면의 **로그인 화면부터 켜기 (UAC)** 를 한 번 눌러 주세요. 페어링한 기기는 그대로입니다
 - 그 부분이 꺼져 있으면 알림으로 알려 주고, 도중에 멈추면 앱이 직접 연결을 받습니다

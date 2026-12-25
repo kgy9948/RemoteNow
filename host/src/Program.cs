@@ -155,6 +155,8 @@ public static class Program
         if (!Loopback) TakeOverOld(cfg0);
         var win = new MainWindow(core, startHidden: hidden);
         if (!Loopback) win.WatchBoot(cfg0, core is PipeCore);
+        int pg = Array.IndexOf(args, "--page");
+        if (pg >= 0 && pg + 1 < args.Length && args[pg + 1] is "home" or "settings") win.Shown += (s, e) => win.ShowPage(args[pg + 1]);
         if (connect != null) win.Shown += (s, e) => win.Connect(connect);
         Application.Run(win);
         NamuLabs.CmdPipe.Stop();
