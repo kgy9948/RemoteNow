@@ -157,7 +157,7 @@
     <div class="row"><button id="filesRefresh" class="primary" data-t="새로 고침">새로 고침</button><button id="filesClose" data-t="닫기">닫기</button></div>
   </div>
 
-  <div id="ask" hidden><div class="card"><p id="askText"></p><div class="row"><button id="askNo" data-t="취소">취소</button><button id="askYes" class="primary" data-t="확인">확인</button></div></div></div>
+  <div id="ended" hidden><div class="card"><p id="endedText"></p><div class="row"><button id="endedGo" class="primary" data-t="다시 연결">다시 연결</button></div></div></div>
   <div id="viewOnlyBadge" hidden data-t="보기 전용">보기 전용</div>
 
   <input id="fileIn" type="file" multiple hidden>
@@ -167,6 +167,8 @@
 <section id="unsupported" class="page" hidden>
   <div class="card"><h1>FarHand</h1><p data-t="이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 FarHand 앱을 쓰세요.">이 브라우저는 화면 디코딩(WebCodecs)을 지원하지 않습니다. 최신 Chrome · Edge · 삼성 인터넷이나 FarHand 앱을 쓰세요.</p></div>
 </section>
+<!-- 묻는 창: 원격 화면뿐 아니라 처음 연결하는 화면에서도 보여야 해서 바깥에 둠 -->
+<div id="ask" hidden><div class="card"><p id="askText"></p><div class="row"><button id="askNo" data-t="취소">취소</button><button id="askYes" class="primary" data-t="확인">확인</button></div></div></div>
 <script src="app.js"></script>
 <script src="more.js"></script>
 </body>

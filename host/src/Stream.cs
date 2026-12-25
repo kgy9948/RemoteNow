@@ -20,6 +20,7 @@ public sealed class Streamer
     {
         get
         {
+            if (Native.IsSystem) return Guarded(_cfg.FfmpegPath, Program.ServiceDir);
             if (!string.IsNullOrEmpty(_cfg.FfmpegPath) && File.Exists(_cfg.FfmpegPath)) return _cfg.FfmpegPath;
             var dirs = new List<string> { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "ffmpeg"), FfmpegDownloader.InstallDir };
             dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
@@ -35,6 +36,9 @@ public sealed class Streamer
             return null;
         }
     }
+    /// <summary>SYSTEM 으로 돌 때: 관리자만 쓸 수 있는 서비스 폴더의 사본만 (등록할 때 넣어 둠)</summary>
+    public static string Guarded(string path, string serviceDir) =>
+        !string.IsNullOrEmpty(path) && Path.GetFullPath(path).StartsWith(Path.Combine(serviceDir, "bin") + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(path) ? path : null;
 
     List<string> _available;
     /// <summary>실제로 돌아가는 H.264 인코더 (하드웨어 먼저, 마지막은 항상 libx264)</summary>

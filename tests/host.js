@@ -6,13 +6,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function start({ exe = process.env.FARHAND_EXE, screen = process.env.FARHAND_SCREEN, port = 48990, cfg = {}, old = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farhand-test-'));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ port, hostName: 'DEMO-PC', setupVersion: 99, startWithWindows: false, downloadDir: path.join(dir, 'in'), ...cfg }));
-  const args = ['--loopback', '--headless', '--cfgdir', dir, '--test-pin', '123456', '--dry-input']; if (!old) args.push('--test-screen', screen);
-  const p = spawn(exe, args, { env: { ...process.env, NAMULABS_CMD_TEST: 'fh' + port }, stdio: 'ignore', windowsHide: true });
+  const args = ['--loopback', '--headless', '--stdin', '--cfgdir', dir, '--test-pin', '123456', '--dry-input']; if (!old) args.push('--test-screen', screen);
+  const p = spawn(exe, args, { env: { ...process.env, NAMULABS_CMD_TEST: 'fh' + port }, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true }); p.stdin.on('error', () => { });
   const base = `https://127.0.0.1:${port}`; let hello; const t0 = Date.now();
   for (let i = 0; i < 100; i++) { try { hello = await (await fetch(base + '/api/hello')).json(); break; } catch { await sleep(100); } }
   if (!hello) { p.kill(); throw new Error('host did not start'); }
   const h = {
-    dir, port, base, hello, pid: p.pid, startMs: Date.now() - t0,
+    dir, port, base, hello, pid: p.pid, startMs: Date.now() - t0, op: async o => { p.stdin.write(JSON.stringify(o) + '\n'); await sleep(250); }, cfg: () => JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')),
     log: () => fs.readFileSync(path.join(dir, 'host.log'), 'utf8'), input: () => { try { return fs.readFileSync(path.join(dir, 'dry-input.log'), 'utf8').trim().split(/\r?\n/).map(JSON.parse); } catch { return []; } },
     clip: () => JSON.parse(fs.readFileSync(path.join(dir, 'fake-clip.json'), 'utf8')), setClip: c => fs.writeFileSync(path.join(dir, 'fake-clip.json'), JSON.stringify(c)),
     pair: async name => { const cfgPin = '123456'; const j = await (await fetch(base + '/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: cfgPin, name }) })).json(); if (!j.token) throw new Error('pair ' + j.error); return j.token; },

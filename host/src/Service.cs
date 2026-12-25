@@ -21,12 +21,15 @@ public sealed class Status
     public bool NoPin { get; set; }
     public bool Upnp { get; set; } public string UpnpState { get; set; }
     public bool P2p { get; set; } public string P2pCode { get; set; } public string P2pState { get; set; }
+    /// <summary>포트를 다른 프로그램이 쓰고 있어 기다리는 중 (Error 의 글 대신 창이 자기 언어로 보여 줌)</summary>
+    public bool PortBusy { get; set; }
     /// <summary>기기가 지켜보고 있는 화면 부분 (1.8.0 부터: 옛 서비스는 주지 않음)</summary>
     public List<Watch> Watches { get; set; } = new();
     public sealed class Watch { public string DeviceId { get; set; } public string Device { get; set; } public DateTime Since { get; set; } public string Mode { get; set; } }
     public List<Addr> Addresses { get; set; } = new(); public List<Dev> Devices { get; set; } = new(); public List<Sess> Sessions { get; set; } = new();
     public sealed class Addr { public string Ip { get; set; } public string Kind { get; set; } public string Name { get; set; } }
-    public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } }
+    /// <summary>Hash · Paired: 서비스가 꺼져 창이 대신 연결을 받을 때도 같은 기기를 알아보게 (파이프는 이 사용자 · 관리자만 엶)</summary>
+    public sealed class Dev { public string Id { get; set; } public string Name { get; set; } public DateTime LastSeen { get; set; } public string Hash { get; set; } public DateTime Paired { get; set; } }
     public sealed class Sess { public string Id { get; set; } public string Device { get; set; } public string Ip { get; set; } public DateTime Since { get; set; } }
 }
 
@@ -47,14 +50,14 @@ public interface ICore
 /// <summary>에이전트 쪽 파이프 서버. 서비스를 설치한 사용자 · 관리자 · SYSTEM 만 열 수 있다</summary>
 public static class PipeHost
 {
-    public const string Name = "RemoteNow.Core";   // 옛 이름 그대로: 앱과 서비스가 서로 다른 버전이어도 이어지게
+    public static string Name => FakeWindows.Own("RemoteNow.Core");   // 옛 이름 그대로: 앱과 서비스가 서로 다른 버전이어도 이어지게
     public static void Run(Core core, CancellationToken ct)
     {
         var sec = new PipeSecurity();
         sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         if (!string.IsNullOrEmpty(core.Cfg.OwnerSid))
-            try { sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(core.Cfg.OwnerSid), PipeAccessRights.ReadWrite, AccessControlType.Allow)); } catch { }
+            try { sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(core.Cfg.OwnerSid), Program.Loopback ? PipeAccessRights.FullControl : PipeAccessRights.ReadWrite, AccessControlType.Allow)); } catch { }
         while (!ct.IsCancellationRequested)
         {
             NamedPipeServerStream pipe = null;
@@ -82,26 +85,29 @@ public static class PipeHost
                 string line;
                 while (!ct.IsCancellationRequested && (line = r.ReadLine()) != null)
                 {
-                    var n = System.Text.Json.Nodes.JsonNode.Parse(line);
-                    string a = (string)n?["a"] ?? (string)n?["op"] ?? "";
-                    switch ((string)n?["op"])
-                    {
-                        case "newpin": core.NewPin(); break;
-                        case "forget": core.Forget((string)n["id"]); break;
-                        case "kick": core.Kick((string)n["id"]); break;
-                        case "name": core.SetName((string)n["name"]); break;
-                        case "quality": core.SetQuality((int?)n["w"] ?? 1920, (int?)n["fps"] ?? 60, (int?)n["kbps"] ?? 12000); break;
-                        case "lab": core.SetLab((string)n["key"], (bool?)n["on"] ?? false); break;
-                        case "labrevert": core.RevertLabs(); break;
-                        case "nopin": core.SetNoPin((bool?)n["on"] ?? false); break;
-                        case "upnp": core.SetUpnp((bool?)n["on"] ?? false); break;
-                        case "watchstop": core.StopWatch((string)n["id"]); break;
-                        case "p2p": core.SetP2p((bool?)n["on"] ?? false, (bool?)n["renew"] ?? false); break;
-                    }
+                    Do(core, System.Text.Json.Nodes.JsonNode.Parse(line));
                     w.WriteLine(JsonSerializer.Serialize(core.GetStatus()));
                 }
             }
             catch { }
+        }
+    }
+
+    public static void Do(Core core, System.Text.Json.Nodes.JsonNode n)
+    {
+        switch ((string)n?["op"])
+        {
+            case "newpin": core.NewPin(); break;
+            case "forget": core.Forget((string)n["id"]); break;
+            case "kick": core.Kick((string)n["id"]); break;
+            case "name": core.SetName((string)n["name"]); break;
+            case "quality": core.SetQuality((int?)n["w"] ?? 1920, (int?)n["fps"] ?? 60, (int?)n["kbps"] ?? 12000); break;
+            case "lab": core.SetLab((string)n["key"], (bool?)n["on"] ?? false); break;
+            case "labrevert": core.RevertLabs(); break;
+            case "nopin": core.SetNoPin((bool?)n["on"] ?? false); break;
+            case "upnp": core.SetUpnp((bool?)n["on"] ?? false); break;
+            case "watchstop": core.StopWatch((string)n["id"]); break;
+            case "p2p": core.SetP2p((bool?)n["on"] ?? false, (bool?)n["renew"] ?? false); break;
         }
     }
 }
@@ -113,7 +119,22 @@ public sealed class PipeCore : ICore
     readonly object _gate = new();
     public event Action Changed;
     readonly System.Threading.Timer _t;
-    public PipeCore() { _t = new System.Threading.Timer(_ => { var s = Ask(new { op = "status" }); if (s != null) Changed?.Invoke(); }, null, 0, 1000); }
+    public PipeCore() { _t = new System.Threading.Timer(_ => { var s = Ask(new { op = "status" }); if (s != null) { Mirror(s); Changed?.Invoke(); } }, null, 0, 1000); }
+
+    string _mirrored;
+    /// <summary>서비스가 도중에 꺼지면 창이 대신 연결을 받는다 (WatchBoot). 그때 지운 기기가 다시 들어오거나, 새로 페어링한 기기가 쫓겨나지 않게 창 쪽 설정도 맞춰 둠</summary>
+    void Mirror(Status s)
+    {
+        if (string.IsNullOrEmpty(s.Version) || s.Devices.Any(d => string.IsNullOrEmpty(d.Hash))) return;   // 1.8.0 까지의 서비스는 주지 않음
+        string sig = JsonSerializer.Serialize(new { s.Name, s.Port, s.NoPin, s.Upnp, s.P2p, s.P2pCode, d = s.Devices.Select(d => d.Id) });
+        if (sig == _mirrored) return;
+        try { var c = Config.Load(); Apply(c, s); c.Save(); _mirrored = sig; } catch (Exception ex) { Log.Write("창 쪽 설정 맞추기: " + ex.Message); }
+    }
+    public static void Apply(Config c, Status s)
+    {
+        c.HostName = s.Name; c.Port = s.Port; c.NoPin = s.NoPin; c.Upnp = s.Upnp; c.P2p = s.P2p; if (!string.IsNullOrEmpty(s.P2pCode)) c.P2pCode = s.P2pCode;
+        lock (c.Devices) { c.Devices.Clear(); c.Devices.AddRange(s.Devices.Select(d => new PairedDevice { Id = d.Id, Name = d.Name, TokenHash = d.Hash, Paired = d.Paired, LastSeen = d.LastSeen })); }
+    }
 
     Status Ask(object req)
     {
@@ -194,7 +215,8 @@ public sealed class AgentService : ServiceBase
     public void RunBlocking() { ViaTask = true; _stop = false; Loop(); }
 
     protected override void OnStart(string[] args) { _stop = false; _t = new Thread(Loop) { IsBackground = true }; _t.Start(); }
-    protected override void OnStop() { _stop = true; StopAgent(); }
+    readonly object _gate = new();
+    protected override void OnStop() { _stop = true; lock (_gate) StopAgent(); }   // 그사이 감시 루프가 새 에이전트를 띄워 두고 끝나지 않게
     protected override void OnShutdown() => OnStop();
 
     int _missing;
@@ -204,7 +226,7 @@ public sealed class AgentService : ServiceBase
         try
         {
             var c = Config.Load();
-            if (string.IsNullOrEmpty(c.InstallPath) || File.Exists(c.InstallPath) || File.Exists(Path.Combine(Path.GetDirectoryName(c.InstallPath), "FarHand.exe"))) { _missing = 0; return false; }
+            if (!BootParts.AppRemoved(c.InstallPath)) { _missing = 0; return false; }
             return ++_missing > 120;
         }
         catch { return false; }
@@ -228,7 +250,7 @@ public sealed class AgentService : ServiceBase
             try
             {
                 uint s = Native.WTSGetActiveConsoleSessionId();
-                if (s != uint.MaxValue && (s != _session || _agent == null || _agent.HasExited))
+                lock (_gate) if (!_stop && s != uint.MaxValue && (s != _session || _agent == null || _agent.HasExited))
                 {
                     StopAgent();
                     var tok = Native.SystemTokenForSession(s);
@@ -258,11 +280,115 @@ public sealed class AgentService : ServiceBase
 /// <summary>서비스 등록 · 해제 (관리자 프로세스에서). exe 는 관리자만 쓸 수 있는 ProgramData\RemoteNow\bin 으로 복사해서 등록한다</summary>
 public static class ServiceSetup
 {
-    public static bool Installed { get { try { using var s = new ServiceController(Program.ServiceName); _ = s.Status; return true; } catch { return false; } } }
-    public static bool Running { get { try { using var s = new ServiceController(Program.ServiceName); return s.Status == ServiceControllerStatus.Running; } catch { return false; } } }
+    public static bool Installed { get { if (FakeWindows.On) return FakeWindows.S.Service; try { using var s = new ServiceController(Program.ServiceName); _ = s.Status; return true; } catch { return false; } } }
+    public static bool Running { get { if (FakeWindows.On) return FakeWindows.S.Service && FakeWindows.AgentAlive; try { using var s = new ServiceController(Program.ServiceName); return s.Status == ServiceControllerStatus.Running; } catch { return false; } } }
     public static string ServiceExe => Path.Combine(Program.ServiceDir, "bin", "RemoteNow.exe");
 
     static int Sc(string a) { using var p = Process.Start(new ProcessStartInfo("sc.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(20000); return p.ExitCode; }
+
+    /// <summary>등록 과정에서 Windows 를 건드리는 일들 (시험에서는 가짜로 바꿔 끼움)</summary>
+    public class Ops
+    {
+        public virtual bool HasService => Installed;
+        public virtual bool HasTask => BootTask.Exists;
+        public virtual void StopService() { Sc($"stop {Program.ServiceName}"); for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200); }
+        public virtual void StopTask() => BootTask.StopRunning();
+        public virtual bool CopyExe() => ReplaceFile(Environment.ProcessPath, ServiceExe);
+        public virtual bool MakeTask() => BootTask.Create(ServiceExe);
+        public virtual bool StartTask() => BootTask.Start();
+        public virtual void DeleteTask() => BootTask.Delete();
+        public virtual bool MakeService()
+        {
+            bool ok = Sc($"{(Installed ? "config" : "create")} {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"FarHand\"") == 0;
+            Sc($"description {Program.ServiceName} \"FarHand 원격 데스크톱 (관리자 · UAC · 잠금 화면까지)\"");
+            Sc($"failure {Program.ServiceName} reset= 86400 actions= restart/2000/restart/5000/restart/10000");
+            return ok;
+        }
+        public virtual bool StartService() => Sc($"start {Program.ServiceName}") == 0;
+        public virtual void DeleteService() => Sc($"delete {Program.ServiceName}");
+    }
+
+    /// <summary>쓰던 것을 멈추고 새것으로 바꿔 켬. 어디서든 실패하면 쓰던 것을 다시 켠다 (멀리서 접속하는 PC 가 아무것도 돌지 않는 채로 남지 않게)</summary>
+    public static bool Swap(Ops o, bool viaTask, Action settings)
+    {
+        bool svc = o.HasService, task = o.HasTask, ok = false, made = false;
+        try
+        {
+            if (svc) o.StopService();
+            if (task) o.StopTask();
+            settings();
+            if (!o.CopyExe()) Log.Write("서비스 쪽 파일을 새 버전으로 바꾸지 못함");
+            else { made = viaTask ? o.MakeTask() : o.MakeService(); ok = made && (viaTask ? o.StartTask() : o.StartService()); }
+        }
+        catch (Exception ex) { Log.Write("등록 중 오류: " + ex.Message); }
+        try
+        {
+            if (ok) { if (viaTask && svc) o.DeleteService(); if (!viaTask && task) o.DeleteTask(); return true; }
+            if (made && viaTask && !task) o.DeleteTask();
+            if (made && !viaTask && !svc) o.DeleteService();
+            if (svc) o.StartService(); else if (task) o.StartTask();
+            if (svc || task) Log.Write("쓰던 방식을 다시 켬");
+        }
+        catch (Exception ex) { Log.Write("등록 뒤 정리: " + ex.Message); }
+        return ok;
+    }
+
+    static bool SameFile(string a, string b)
+    {
+        try { if (new FileInfo(a).Length != new FileInfo(b).Length) return false; using var x = File.OpenRead(a); using var y = File.OpenRead(b); return System.Security.Cryptography.SHA256.HashData(x).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(y)); }
+        catch { return false; }
+    }
+    /// <summary>쓰는 중이면 조금 기다리고, 그래도 안 되면 옛 파일의 이름을 바꿔 자리를 비움 (돌고 있는 exe 도 이름은 바뀜). 정말 바뀌었는지 확인해서 알려 줌</summary>
+    public static bool ReplaceFile(string from, string to, int tries = 20)
+    {
+        foreach (var f in Directory.GetFiles(Path.GetDirectoryName(to), Path.GetFileName(to) + ".old*")) try { File.Delete(f); } catch { }
+        for (int i = 0; i < tries; i++) { try { File.Copy(from, to, true); break; } catch { Thread.Sleep(300); } }
+        if (SameFile(from, to)) return true;
+        string old = to + ".old" + DateTime.UtcNow.Ticks;
+        try { File.Move(to, old); } catch (Exception ex) { Log.Write("옛 파일을 비키지 못함: " + ex.Message); return false; }
+        try { File.Copy(from, to, true); } catch (Exception ex) { Log.Write("복사 실패: " + ex.Message); }
+        if (SameFile(from, to)) return true;
+        try { File.Move(old, to, true); } catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// SYSTEM 이 돌리는 FFmpeg 는 관리자만 쓸 수 있는 폴더의 사본으로: 사용자 폴더의 것을 그대로 쓰면 이 계정으로 도는 아무 프로그램이나 그 파일을 바꿔 SYSTEM 권한을 얻을 수 있다.
+    /// 돌려주는 값 = 사본의 경로, 원본이 없으면 "". 복사하지 못하면 예외 (쓰던 서비스를 건드리기 전에 부름)
+    /// </summary>
+    public static string GuardFfmpeg(string from, string bin)
+    {
+        if (string.IsNullOrEmpty(from) || !File.Exists(from)) return Directory.Exists(bin) ? Directory.GetFiles(bin, "ffmpeg.exe", SearchOption.AllDirectories).FirstOrDefault() ?? "" : "";
+        var files = new List<string> { from }; files.AddRange(Directory.GetFiles(Path.GetDirectoryName(from), "*.dll"));
+        foreach (var d in Directory.GetDirectories(bin, "ffmpeg-*")) if (files.All(f => SameFile(f, Path.Combine(d, Path.GetFileName(f))))) return Path.Combine(d, "ffmpeg.exe");
+        var dir = Path.Combine(bin, "ffmpeg-" + DateTime.UtcNow.Ticks); Directory.CreateDirectory(dir);
+        try { foreach (var f in files) File.Copy(f, Path.Combine(dir, Path.GetFileName(f))); }
+        catch { try { Directory.Delete(dir, true); } catch { } throw; }
+        return Path.Combine(dir, "ffmpeg.exe");
+    }
+    static void DropOldFfmpeg(string keep, string bin)
+    {
+        foreach (var d in Directory.GetDirectories(bin, "ffmpeg-*")) if (!string.Equals(d, Path.GetDirectoryName(keep), StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(d, true); } catch { }
+    }
+
+    /// <summary>서비스 폴더는 관리자 · SYSTEM 만. 누가 먼저 만들어 두었더라도 주인까지 바꿔서, 그 사람이 권한을 되돌리지 못하게</summary>
+    static void LockDown(string dir)
+    {
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true, false);
+        foreach (var who in new[] { new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), admins })
+            acl.AddAccessRule(new FileSystemAccessRule(who, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(dir).SetAccessControl(acl);
+        try { var own = new DirectorySecurity(); own.SetOwner(admins); new DirectoryInfo(dir).SetAccessControl(own); } catch (Exception ex) { Log.Write("폴더 주인 바꾸기: " + ex.Message); }
+        foreach (var e in new DirectoryInfo(dir).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+            try
+            {
+                if (e is DirectoryInfo sub) { var a = new DirectorySecurity(); a.SetOwner(admins); a.SetAccessRuleProtection(false, false); sub.SetAccessControl(a); }
+                else if (e is FileInfo f) { var a = new FileSecurity(); a.SetOwner(admins); a.SetAccessRuleProtection(false, false); f.SetAccessControl(a); }
+            }
+            catch (Exception ex) { Log.Write("권한 정리 " + e.Name + ": " + ex.Message); }
+    }
 
     /// <summary>--install-service : 지금 사용자의 설정 · 인증서 · 페어링을 서비스 폴더로 옮기고 등록 · 시작</summary>
     public static bool Install(string[] args) => Install(args, false);
@@ -273,73 +399,59 @@ public static class ServiceSetup
         if (!Native.IsAdmin) return false;
         try
         {
-            var dir = Program.ServiceDir;
-            Directory.CreateDirectory(Path.Combine(dir, "bin"));
-            var di = new DirectoryInfo(dir);
-            var acl = new DirectorySecurity();
-            acl.SetAccessRuleProtection(true, false);
-            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            di.SetAccessControl(acl);
+            string dir = Program.ServiceDir, bin = Path.Combine(dir, "bin"), mine = Config.Dir;
+            Directory.CreateDirectory(bin);
+            LockDown(dir);
 
             var user = Config.Load();   // 이 관리자 프로세스도 같은 사용자 → 사용자 설정
-            user.OwnerSid = WindowsIdentity.GetCurrent().User?.Value ?? "";
-            user.OwnerProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (string.IsNullOrEmpty(user.FfmpegPath)) user.FfmpegPath = new Streamer(user).Ffmpeg ?? "";
-            if (string.IsNullOrEmpty(user.DownloadDir)) user.DownloadDir = Program.DownloadDir(user);
-            user.RunMode = viaTask ? "boottask" : "service";
-            user.InstallPath = Environment.ProcessPath;
-            user.Save();
-            // 이미 서비스 쪽에서 페어링한 기기를 지우지 않게: 두 쪽 기기 목록을 합쳐 양쪽에 저장 (예전에는 사용자 쪽 설정으로 덮어써서 업데이트할 때마다 PIN 을 다시 물었음)
-            var svcFile = Path.Combine(dir, "config.json");
-            if (File.Exists(svcFile))
-                try
-                {
-                    var svc = JsonSerializer.Deserialize<Config>(File.ReadAllText(svcFile), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-                    if (svc != null)
-                    {
-                        foreach (var d in svc.Devices ?? new())
-                            if (!user.Devices.Any(x => x.Id == d.Id || x.TokenHash == d.TokenHash)) user.Devices.Add(d);
-                        if (svc.NoPin) user.NoPin = true;
-                        foreach (var kv in svc.Labs ?? new()) if (!user.Labs.ContainsKey(kv.Key)) user.Labs[kv.Key] = kv.Value;
-                        user.Save();
-                        Log.Write($"서비스 쪽 기기 {svc.Devices?.Count ?? 0}개를 합침");
-                    }
-                }
-                catch (Exception ex) { Log.Write("서비스 설정 합치기 실패: " + ex.Message); }
-            // 인증서도 서비스 쪽 것이 있으면 그대로 둠 (지문이 바뀌면 기기들이 '인증서가 바뀌었다' 경고를 띄움)
-            foreach (var f in new[] { "remotenow.pfx", "remotenow.key" })
-                if (File.Exists(Path.Combine(Config.Dir, f)) && !File.Exists(Path.Combine(dir, f))) File.Copy(Path.Combine(Config.Dir, f), Path.Combine(dir, f), true);
-            File.WriteAllText(svcFile, File.ReadAllText(Path.Combine(Config.Dir, "config.json")));
-            DeviceStore.Merge(Config.Dir, dir);
-
-            if (Running) { Sc($"stop {Program.ServiceName}"); for (int i = 0; i < 50 && Running; i++) Thread.Sleep(200); }
-            BootTask.StopRunning();
-            for (int i = 0; i < 20; i++) { try { File.Copy(Environment.ProcessPath, ServiceExe, true); break; } catch { Thread.Sleep(300); } }
-            if (viaTask)
+            string ff = GuardFfmpeg(new Streamer(user).Ffmpeg, bin);
+            var ops = new Ops(); bool live = ops.HasService || ops.HasTask; Config svc = null;
+            bool ok = Swap(ops, viaTask, () =>
             {
-                // 서비스와 같이 두면 에이전트가 둘이 되므로 서비스는 지운다
-                if (Installed) Sc($"delete {Program.ServiceName}");
-                Config.Dir = dir;
-                Firewall.Ensure(user.Port);
-                bool made = BootTask.Create(ServiceExe) && BootTask.Start();
-                Log.Write("부팅 작업 등록" + (made ? "" : " (실패)"));
-                return made;
-            }
-            BootTask.Delete();
-            if (!Installed)
-                Sc($"create {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"FarHand\"");
-            else
-                Sc($"config {Program.ServiceName} binPath= \"\\\"{ServiceExe}\\\" --service\" start= auto DisplayName= \"FarHand\"");
-            Sc($"description {Program.ServiceName} \"FarHand 원격 데스크톱 (관리자 · UAC · 잠금 화면까지)\"");
-            Sc($"failure {Program.ServiceName} reset= 86400 actions= restart/2000/restart/5000/restart/10000");
-            Config.Dir = dir;
-            Firewall.Ensure(user.Port);
-            var ok = Sc($"start {Program.ServiceName}") == 0;
-            Log.Write("서비스 등록" + (ok ? "" : " (시작 실패)"));
-            return ok;
+                svc = Handover(user, mine, dir, live, viaTask, ff);
+                Firewall.Ensure(svc.Port);
+            });
+            Log.Write((viaTask ? "부팅 작업 등록" : "서비스 등록") + (ok ? "" : " (실패)"));
+            if (!ok) return false;
+            DropOldFfmpeg(ff, bin);
+            user.RunMode = svc.RunMode; user.InstallPath = svc.InstallPath; user.Save();
+            return true;
         }
         catch (Exception ex) { Log.Write("서비스 등록 실패: " + ex.Message); return false; }
+    }
+
+    /// <summary>
+    /// 창 쪽 설정(mine)과 서비스 쪽 설정(dir)을 맞춰 서비스 쪽에 씀. 서비스 쪽을 쓰던 중이면 화질 · 이름 · 보안 · P2P 코드 · 기기는 그쪽 것이 진짜다
+    /// (예전에는 창 쪽의 옛 사본으로 덮어써서, 서비스를 업데이트하면 P2P 코드가 바뀌고 · 지운 기기가 되살아나고 · 꺼 둔 'PIN 없이 연결' 이 다시 켜졌다)
+    /// </summary>
+    public static Config Handover(Config user, string mine, string dir, bool live, bool viaTask, string ffmpeg)
+    {
+        string svcFile = Path.Combine(dir, "config.json");
+        if (File.Exists(svcFile) && (live || user.RunMode is "service" or "boottask"))
+        {
+            var was = Config.LoadFrom(dir);
+            if (!was.Fresh) { user.TakeServer(was, File.GetLastWriteTime(svcFile)); Log.Write($"서비스 쪽 설정을 이어받음 (기기 {was.Devices.Count}개)"); }
+        }
+        user.OwnerSid = WindowsIdentity.GetCurrent().User?.Value ?? "";
+        user.OwnerProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrEmpty(user.DownloadDir)) user.DownloadDir = Program.DownloadDir(user);
+        user.SaveTo(mine);
+        // 인증서도 서비스 쪽 것이 있으면 그대로 둠 (지문이 바뀌면 기기들이 '인증서가 바뀌었다' 경고를 띄움)
+        foreach (var f in new[] { "remotenow.pfx", "remotenow.key" })
+            if (File.Exists(Path.Combine(mine, f)) && !File.Exists(Path.Combine(dir, f))) File.Copy(Path.Combine(mine, f), Path.Combine(dir, f), true);
+        DeviceStore.Merge(mine, dir);
+        var svc = user.Copy(); svc.RunMode = viaTask ? "boottask" : "service"; svc.InstallPath = Environment.ProcessPath; svc.FfmpegPath = ffmpeg;
+        svc.HostTokens = new(); svc.SaveTo(dir);
+        return svc;
+    }
+    /// <summary>서비스를 그만 쓸 때: 그쪽에서 바뀐 서버 설정 · 기기를 창 쪽으로 (창에서만 쓰는 언어 · 다른 PC 의 페어링은 그대로)</summary>
+    public static void TakeBack(string dir, string mine)
+    {
+        string svcFile = Path.Combine(dir, "config.json"); if (!File.Exists(svcFile)) return;
+        var user = Config.LoadFrom(mine); bool used = user.RunMode is "service" or "boottask";
+        if (used && Config.LoadFrom(dir) is { Fresh: false } was) user.TakeServer(was, File.GetLastWriteTime(svcFile));
+        user.RunMode = "admin"; user.SaveTo(mine);
+        DeviceStore.Merge(dir, mine);
     }
 
     /// <summary>--uninstall-service : 서비스 쪽 페어링 · 설정을 사용자 쪽으로 되돌리고 해제</summary>
@@ -357,13 +469,7 @@ public static class ServiceSetup
             BootTask.StopRunning();
             BootTask.Delete();
             LabTweaks.RevertDir(Program.ServiceDir);   // 에이전트가 바꿔 둔 실험실 값이 남아 있으면 원래대로
-            var svcCfg = Path.Combine(Program.ServiceDir, "config.json");
-            if (File.Exists(svcCfg))
-            {
-                var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(svcCfg), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-                if (c != null) { c.RunMode = "admin"; c.Save(); }
-                DeviceStore.Merge(Program.ServiceDir, Config.Dir);
-            }
+            TakeBack(Program.ServiceDir, Config.Dir);
             Log.Write("서비스 해제");
             return true;
         }
@@ -373,11 +479,12 @@ public static class ServiceSetup
     /// <summary>창(일반 권한)에서 관리자 권한 RemoteNow 로 등록 · 해제를 시킨다 (UAC 확인)</summary>
     public static bool RunElevated(string arg)
     {
+        if (FakeWindows.On) return FakeWindows.Elevated(arg);
         try
         {
             using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath, arg) { UseShellExecute = true, Verb = "runas" });
-            p.WaitForExit(60000);
-            return p.ExitCode == 0;
+            for (int i = 0; i < 6000 && !p.WaitForExit(50); i++) Application.DoEvents();   // 몇십 초 걸려도 창이 '응답 없음' 이 되지 않게. 등록이 다 끝난 결과로 판단 (예전에는 1분이 넘으면 실패로 봄)
+            return p.HasExited && p.ExitCode == 0;
         }
         catch { return false; }
     }
@@ -395,6 +502,16 @@ public static class BootParts
         (seen || c.RunMode is "service" or "boottask") && !string.IsNullOrEmpty(c.InstallPath) && !string.Equals(c.InstallPath, me, StringComparison.OrdinalIgnoreCase);
     /// <summary>로그인 화면부터 켜 두기로 했는데 돌고 있지 않음</summary>
     public static bool Lost(Config c, bool running) => c.RunMode is "service" or "boottask" && !running;
+    /// <summary>등록한 앱이 정말 지워졌는지. 앱이 있던 드라이브가 통째로 안 보이면 (로그인해야 풀리는 BitLocker · 뺀 외장 디스크 · 늦게 붙는 디스크) 지운 것이 아니다</summary>
+    public static bool AppRemoved(string installPath)
+    {
+        if (string.IsNullOrEmpty(installPath)) return false;
+        string root = Path.GetPathRoot(installPath), dir = Path.GetDirectoryName(installPath);
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return false;
+        return !File.Exists(installPath) && !File.Exists(Path.Combine(dir, "FarHand.exe"));
+    }
+    /// <summary>지금 쓰는 '로그인 화면부터' 방식. 일반 권한에서는 SYSTEM 작업이 보이지 않으므로 (있어도 '없음' 으로 나옴) 설정에 적힌 것 · 돌고 있는 에이전트로 앎</summary>
+    public static string Kind(Config c, bool service, bool taskSeen, bool agentUp) => service ? "service" : c.RunMode == "boottask" || taskSeen || agentUp ? "boottask" : null;
 }
 
 public static class BootTask
@@ -406,7 +523,7 @@ public static class BootTask
         try { using var p = Process.Start(new ProcessStartInfo("schtasks.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return p.ExitCode; }
         catch { return -1; }
     }
-    public static bool Exists => Run($"/Query /TN \"{Name}\"") == 0;
+    public static bool Exists => !FakeWindows.On && Run($"/Query /TN \"{Name}\"") == 0;   // 시험에서는 늘 '안 보임' (일반 권한에서 SYSTEM 작업이 그렇듯이)
     public static void Delete() { if (Exists) Run($"/Delete /F /TN \"{Name}\""); }
     public static bool Start() { try { File.Delete(StopFile); } catch { } return Run($"/Run /TN \"{Name}\"") == 0; }
     /// <summary>에이전트 파이프가 열려 있는지 (부팅 작업 · 서비스 어느 쪽이든)</summary>
@@ -448,14 +565,15 @@ public static class Startup
 
     public static void SetRun(bool on)
     {
+        if (FakeWindows.On) { FakeWindows.Set(s => s.Run = on); return; }
         using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
         if (on) k.SetValue("FarHand", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("FarHand", false);
     }
-    public static bool RunSet { get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("FarHand") != null; } }
+    public static bool RunSet { get { if (FakeWindows.On) return FakeWindows.S.Run; using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("FarHand") != null; } }
 
     static int Run(string file, string a) { using var p = Process.Start(new ProcessStartInfo(file, a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return p.ExitCode; }
-    public static bool TaskExists => Run("schtasks.exe", $"/Query /TN \"{TaskName}\"") == 0;
-    public static bool RunTask() => Run("schtasks.exe", $"/Run /TN \"{TaskName}\"") == 0;
+    public static bool TaskExists => FakeWindows.On ? FakeWindows.S.Logon : Run("schtasks.exe", $"/Query /TN \"{TaskName}\"") == 0;
+    public static bool RunTask() => FakeWindows.On ? FakeWindows.RunLogon() : Run("schtasks.exe", $"/Run /TN \"{TaskName}\"") == 0;
     public static void DeleteTask() => Run("schtasks.exe", $"/Delete /F /TN \"{TaskName}\"");
 
     /// <summary>(관리자 프로세스에서) 로그온 때 가장 높은 권한으로 창을 띄우는 작업. 사용자가 일반 권한에서도 실행할 수 있게 SD 를 준다</summary>
@@ -483,7 +601,7 @@ public static class Startup
     public static bool TaskPointsHere() => TaskPointsHere(out _);
     public static bool TaskPointsHere(out bool oldExe)
     {
-        oldExe = false;
+        oldExe = false; if (FakeWindows.On) return true;
         try
         {
             using var p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\" /XML") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });

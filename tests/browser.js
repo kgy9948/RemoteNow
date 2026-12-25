@@ -1,9 +1,9 @@
 // 창 없는 Edge 하나를 CDP 로 다룬다 (화면을 띄우지 않음)
 const { spawn } = require('node:child_process'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function open({ exe = process.env.EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', w = 412, h = 892, touch = true, dpr = 2, init = '' } = {}) {
+async function open({ exe = process.env.EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', w = 412, h = 892, touch = true, dpr = 2, init = '', args = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farhand-page-'));
-  const p = spawn(exe, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--ignore-certificate-errors', '--no-first-run', '--mute-audio', '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessForWorkers', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  const p = spawn(exe, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--ignore-certificate-errors', '--no-first-run', '--mute-audio', '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessForWorkers,WebRtcHideLocalIpsWithMdns', ...args, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   let port; for (let i = 0; i < 100 && !port; i++) { await sleep(100); try { port = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { } }
   const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page'), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
   let id = 0; const wait = new Map(), errors = [], on = {};

@@ -4,7 +4,8 @@
 // 2) 신호: 공개 MQTT 중계(broker.emqx.io · broker.hivemq.com, WebSocket)의 주제 "namu/rn/<방 이름 해시>" 로 offer/answer 를 주고받는다. 내용은 AES-GCM(비밀 키)로 암호화 — 중계는 내용을 볼 수 없음.
 // 3) WebRTC (STUN 으로 NAT 뚫기) 데이터 채널 하나마다 PC 안의 wss://127.0.0.1:<포트>/ws 하나를 이어 준다 → 화면 · 소리 · 입력은 기존 그대로.
 //    페어링은 데이터 채널 "pair" 로: PIN 이 꼭 필요 ('PIN 없이 연결' 은 같은 망에서만).
-// 4) 데이터 채널 메시지는 16KB 조각: 첫 바이트 = 1(바이너리) | 2(뒤에 더 있음).
+// 4) 데이터 채널 메시지는 16KB 조각: 첫 바이트 = 1(바이너리) | 2(뒤에 더 있음) | 4(이 채널 끝: 내용 없음).
+//    채널을 닫는 것만으로는 상대가 알지 못해 (SCTP 스트림 닫기가 전해지지 않음), 끝났다는 것을 직접 말해 준다. 예전에는 화질을 바꿀 때마다 옛 화면이 계속 보내지고, PC 쪽이 끊으면 기기 화면이 멈춘 채로 남았다
 // 대칭 NAT(일부 LTE · 회사망) 끼리는 중계(TURN) 없이 연결되지 않을 수 있다.
 using System.Net.WebSockets;
 using System.Security.Cryptography;
@@ -87,7 +88,7 @@ public sealed class P2p
         long at = (long?)o["at"] ?? 0;
         if (Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - at) > 120) return;   // 오래된 offer (다시 보내기 공격) 무시
         Log.Write("P2P: 연결 요청 " + id);
-        var pc = new RTCPeerConnection(new RTCConfiguration
+        var pc = new RTCPeerConnection(Program.Loopback ? new RTCConfiguration { X_BindAddress = System.Net.IPAddress.Loopback } : new RTCConfiguration
         {
             iceServers = new List<RTCIceServer> { new() { urls = "stun:stun.l.google.com:19302" }, new() { urls = "stun:stun.cloudflare.com:3478" } },
             X_ICEIncludeAllInterfaceAddresses = true,
@@ -132,6 +133,7 @@ public sealed class P2p
         dc.onmessage += (_, _, data) =>
         {
             if (data == null || data.Length == 0) return;
+            if ((data[0] & 4) != 0) { inbox.Writer.TryComplete(); return; }
             buf.Write(data, 1, data.Length - 1);
             if ((data[0] & 2) != 0) return;
             inbox.Writer.TryWrite((buf.ToArray(), (data[0] & 1) != 0)); buf.SetLength(0);
@@ -150,9 +152,14 @@ public sealed class P2p
                 await ws.ConnectAsync(new Uri($"wss://127.0.0.1:{_cfg.Port}/ws"), ct);
                 var toWs = Task.Run(async () =>
                 {
-                    await foreach (var (d, bin) in inbox.Reader.ReadAllAsync(ct))
-                        await ws.SendAsync(d, bin ? WebSocketMessageType.Binary : WebSocketMessageType.Text, true, ct);
-                    try { await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { }
+                    try
+                    {
+                        await foreach (var (d, bin) in inbox.Reader.ReadAllAsync(ct))
+                            await ws.SendAsync(d, bin ? WebSocketMessageType.Binary : WebSocketMessageType.Text, true, ct);
+                        using var t = new CancellationTokenSource(2000); await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", t.Token); await Task.Delay(2000, ct);
+                    }
+                    catch { }
+                    ws.Abort();   // 답이 없어도 이쪽 서버의 연결이 남지 않게
                 });
                 var rb = new byte[1 << 20]; var acc = new MemoryStream();
                 while (ws.State == WebSocketState.Open && dc.readyState == RTCDataChannelState.open)
@@ -165,8 +172,9 @@ public sealed class P2p
                 }
                 await Task.WhenAny(toWs, Task.Delay(500));
             }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.Write("P2P 채널 " + label + ": " + ex.Message); }
-            finally { try { dc.close(); } catch { } }
+            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException) { }   // 끊김
+            catch (Exception ex) { Log.Write("P2P 채널 " + label + ": " + ex.Message); }
+            finally { inbox.Writer.TryComplete(); try { lock (dc) dc.send(new byte[] { 4 }); await Task.Delay(300); dc.close(); } catch { } }
         });
     }
 

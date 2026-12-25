@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace RemoteNow;
 
@@ -89,23 +90,125 @@ public sealed class Config
     static string FilePath => Path.Combine(Dir, "config.json");
     static readonly JsonSerializerOptions Opt = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     static readonly object Gate = new();
+    /// <summary>읽었을 때(또는 마지막으로 저장했을 때)의 값: 저장할 때 내가 바꾼 것만 골라 쓰려고</summary>
+    JsonObject _base;
+    /// <summary>읽은 것이 아니라 기본값</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Fresh => _base == null;
 
-    public static Config Load()
+    /// <summary>파일을 읽음. 다른 쪽이 쓰는 중이면 잠깐 기다림. 없으면 null</summary>
+    static string ReadFile(string path)
     {
-        Directory.CreateDirectory(Dir);
-        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), Opt) ?? new Config(); }
-        catch (Exception ex) { Log.Write("설정을 읽지 못해 기본값으로 시작: " + ex.Message); }
+        for (int i = 0; ; i++)
+            try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+            catch (Exception ex) when (i < 20 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
+    }
+    static Config Parse(string text) { var c = string.IsNullOrWhiteSpace(text) ? null : JsonSerializer.Deserialize<Config>(text, Opt); if (c != null) { c.Fix(); c._base = c.Node(); } return c; }
+    void Fix() { Devices ??= new(); KnownHosts ??= new(); HostTokens ??= new(); HostMacs ??= new(); Labs ??= new(); }
+    JsonObject Node() { lock (Devices) return JsonSerializer.SerializeToNode(this, Opt).AsObject(); }
+
+    public static Config Load() => LoadFrom(Dir);
+    /// <summary>파일이 깨져 있으면 (쓰는 중에 전원이 나감 등) 마지막 사본으로. 그냥 기본값으로 시작하면 페어링한 기기를 모두 잃는다</summary>
+    public static Config LoadFrom(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        string f = Path.Combine(dir, "config.json"); bool had = false;
+        foreach (var p in new[] { f, f + ".bak" })
+            try
+            {
+                var t = ReadFile(p); if (t == null) continue; had = true;
+                if (Parse(t) is { } c) { if (p != f) Log.Write("설정 파일이 깨져 있어 사본으로 되살림"); return c; }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("설정을 읽지 못함 (" + Path.GetFileName(p) + "): " + ex.Message);
+                if (ex is JsonException && p == f) try { File.Copy(f, f + ".broken", true); } catch { }
+            }
+        if (had) Log.Write("설정을 읽지 못해 기본값으로 시작");
         return new Config();
     }
 
-    public void Save()
+    /// <summary>
+    /// 저장. 창 · 서버 · 관리자 권한으로 켠 등록 과정이 같은 파일을 따로 읽어 쓰므로, 읽은 뒤에 내가 바꾼 항목만 쓰고 나머지는 파일에 있는 새 값을 남긴다
+    /// (예전에는 통째로 덮어써서 언어 · 처음 설정 · 실행 방식이 다른 설정을 바꿀 때 옛 값으로 돌아갔다).
+    /// </summary>
+    public void Save() => SaveTo(Dir);
+    public void SaveTo(string dir)
     {
         lock (Gate)
         {
-            Directory.CreateDirectory(Dir);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opt));
-            File.Move(tmp, FilePath, true);
+            Directory.CreateDirectory(dir);
+            string f = Path.Combine(dir, "config.json");
+            var mine = Node(); JsonObject disk = null;
+            if (_base != null) try { disk = JsonNode.Parse(ReadFile(f) ?? "null") as JsonObject; } catch { }
+            if (disk != null)
+            {
+                var fresh = new HashSet<string>();   // 다른 쪽이 바꿔 둔 항목: 이 객체에도 옮김
+                foreach (var k in mine.Select(x => x.Key).ToList())
+                {
+                    if (k == "devices") { mine[k] = MergeDevices(disk[k] as JsonArray, mine[k].AsArray(), _base[k] as JsonArray); continue; }
+                    if (disk.ContainsKey(k) && JsonNode.DeepEquals(mine[k], _base[k]) && !JsonNode.DeepEquals(mine[k], disk[k])) { mine[k] = disk[k]?.DeepClone(); fresh.Add(k); }
+                }
+                foreach (var (k, v) in disk) if (!mine.ContainsKey(k)) mine[k] = v?.DeepClone();   // 다른 버전이 쓰는 항목
+                Take(mine, fresh, _base["devices"] as JsonArray);
+            }
+            string text = mine.ToJsonString(Opt);
+            Put(f, text); try { Put(f + ".bak", text); } catch { }
+            _base = mine;
+        }
+    }
+    static string Id(JsonNode n) => (string)n?["id"] ?? "";
+    /// <summary>파일의 기기 목록에 내가 더하고 · 고치고 · 지운 것만 반영</summary>
+    static JsonArray MergeDevices(JsonArray disk, JsonArray mine, JsonArray was)
+    {
+        var res = new JsonArray(); var my = mine.GroupBy(Id).ToDictionary(g => g.Key, g => g.First()); var old = (was ?? new()).GroupBy(Id).ToDictionary(g => g.Key, g => g.First());
+        foreach (var d in disk ?? new())
+        {
+            string id = Id(d);
+            if (my.Remove(id, out var m)) res.Add((old.TryGetValue(id, out var o) && JsonNode.DeepEquals(m, o) ? d : m).DeepClone());
+            else if (!old.ContainsKey(id)) res.Add(d.DeepClone());   // 다른 쪽에서 더한 기기
+        }
+        foreach (var m in mine) if (my.ContainsKey(Id(m)) && !old.ContainsKey(Id(m))) res.Add(m.DeepClone());   // 내가 더한 기기 (다른 쪽에서 지운 것은 되살리지 않음)
+        return res;
+    }
+    /// <summary>다른 쪽이 바꾼 값을 이 객체에도 (기기 목록은 같은 목록 객체를 그대로: 서버가 그것을 잠그고 씀)</summary>
+    void Take(JsonObject merged, HashSet<string> fresh, JsonArray was)
+    {
+        var c = merged.Deserialize<Config>(Opt); c.Fix();
+        foreach (var p in typeof(Config).GetProperties())
+        {
+            if (!p.CanWrite || p.GetMethod.IsStatic) continue;
+            var name = p.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonPropertyNameAttribute), false).FirstOrDefault() is System.Text.Json.Serialization.JsonPropertyNameAttribute a ? a.Name : JsonNamingPolicy.CamelCase.ConvertName(p.Name);
+            if (fresh.Contains(name)) p.SetValue(this, p.GetValue(c));
+        }
+        var old = (was ?? new()).Select(Id).ToHashSet(); var now = c.Devices.Select(d => d.Id).ToHashSet();
+        lock (Devices)
+        {
+            Devices.RemoveAll(d => old.Contains(d.Id) && !now.Contains(d.Id));
+            foreach (var d in c.Devices) if (!old.Contains(d.Id) && Devices.All(x => x.Id != d.Id)) Devices.Add(d);
+        }
+    }
+    static void Put(string f, string text)
+    {
+        var tmp = f + "." + Environment.ProcessId + ".tmp";
+        using (var s = new FileStream(tmp, FileMode.Create, FileAccess.Write)) { s.Write(System.Text.Encoding.UTF8.GetBytes(text)); s.Flush(true); }
+        for (int i = 0; ; i++)
+            try { File.Move(tmp, f, true); return; }   // 다른 쪽이 읽는 바로 그때면 잠깐 뒤에
+            catch (Exception ex) when (i < 20 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
+            catch { try { File.Delete(tmp); } catch { } throw; }
+    }
+
+    public Config Copy() { var c = Node().Deserialize<Config>(Opt); c.Fix(); return c; }
+
+    /// <summary>서버가 쓰는 설정. 서비스 · 부팅 작업으로 켜 두면 그쪽(ProgramData)의 값이 진짜이고, 창 쪽 파일의 것은 등록할 때의 옛 사본이다</summary>
+    public void TakeServer(Config s, DateTime sWritten)
+    {
+        Port = s.Port; HostName = s.HostName; Encoder = s.Encoder; MaxWidth = s.MaxWidth; Fps = s.Fps; Kbps = s.Kbps; NoPin = s.NoPin; Upnp = s.Upnp; UpnpPort = s.UpnpPort; P2p = s.P2p; P2pCode = s.P2pCode;
+        Labs = new(s.Labs ?? new()); if (!string.IsNullOrEmpty(s.DownloadDir)) DownloadDir = s.DownloadDir;
+        lock (Devices)
+        {
+            // 서비스 쪽에서 지운 기기를 창 쪽의 옛 사본이 되살리지 않게. 그쪽이 마지막으로 저장한 뒤에 창 쪽에서 페어링한 것만 더함
+            var add = Devices.Where(d => d.Paired > sWritten && s.Devices.All(x => x.Id != d.Id)).ToList();
+            Devices.Clear(); Devices.AddRange(s.Devices); Devices.AddRange(add);
         }
     }
 }
@@ -137,7 +240,7 @@ public sealed class Auth
     readonly Config _cfg;
     public string Pin { get; private set; } = "";
     public DateTime PinExpires { get; private set; }
-    int _failures; DateTime _lockedUntil;
+    int _failures; DateTime _lockedUntil; readonly object _gate = new();   // 한꺼번에 여러 번 물어 잠금을 피하지 못하게
     public event Action Changed;
 
     public Auth(Config cfg) { _cfg = cfg; NewPin(); }
@@ -167,7 +270,8 @@ public sealed class Auth
     /// <summary>PIN 없이 연결할 수 있는 요청인지 (설정이 켜져 있고 같은 망)</summary>
     public bool NoPinFor(IPAddress remote) => _cfg.NoPin && IsLocal(remote);
 
-    public (string token, string error) Pair(string pin, string name, IPAddress remote = null)
+    public (string token, string error) Pair(string pin, string name, IPAddress remote = null) { lock (_gate) return Pair0(pin, name, remote); }
+    (string token, string error) Pair0(string pin, string name, IPAddress remote)
     {
         if (NoPinFor(remote))
         {
@@ -201,12 +305,14 @@ public sealed class Auth
     {
         if (string.IsNullOrEmpty(token) || token.Length > 200) return null;
         var h = System.Text.Encoding.ASCII.GetBytes(Hash(token));
+        PairedDevice d; bool save = false;
         lock (_cfg.Devices)
         {
-            var d = _cfg.Devices.FirstOrDefault(x => CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(x.TokenHash ?? ""), h));
-            if (d != null && (DateTime.Now - d.LastSeen).TotalMinutes > 5) { d.LastSeen = DateTime.Now; try { _cfg.Save(); } catch { } }
-            return d;
+            d = _cfg.Devices.FirstOrDefault(x => CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(x.TokenHash ?? ""), h));
+            if (d != null && (DateTime.Now - d.LastSeen).TotalMinutes > 5) { d.LastSeen = DateTime.Now; save = true; }
         }
+        if (save) try { _cfg.Save(); } catch (Exception ex) { Log.Write("설정 저장 실패: " + ex.Message); }   // 저장은 목록을 잠그지 않은 채로
+        return d;
     }
 
     public bool Forget(string id)

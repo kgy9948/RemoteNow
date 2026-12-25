@@ -19,7 +19,7 @@ namespace RemoteNow;
 public sealed class Session
 {
     public string Id = Guid.NewGuid().ToString("N")[..8];
-    public string Device, DeviceId, Ip, Kind;
+    public string Device, DeviceId, Ip, Kind; public WebSocket Ws;
     public DateTime Since = DateTime.Now;
     public bool Kicked;   // PC 쪽에서 끊음 (실험실 '연결이 끝나면 잠그기' 에서 뺌)
     public CancellationTokenSource Cts = new();
@@ -57,7 +57,7 @@ public sealed class Server
         b.Logging.ClearProviders();
         b.WebHost.ConfigureKestrel(k =>
         {
-            k.Limits.MaxRequestBodySize = null;
+            k.Limits.MaxRequestBodySize = 16 * 1024;   // PIN 을 확인하기 전에는 큰 것을 받지 않음 (파일은 확인한 뒤에 풂)
             k.Listen(Program.Loopback ? IPAddress.Loopback : IPAddress.Any, _cfg.Port, l => l.UseHttps(Cert));
         });
         _app = b.Build();
@@ -73,14 +73,18 @@ public sealed class Server
         _app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
             JsonNode n; try { n = await JsonNode.ParseAsync(ctx.Request.Body); } catch { return Results.BadRequest(); }
-            var (token, err) = _auth.Pair((string)n?["pin"], (string)n?["name"], ctx.Connection.RemoteIpAddress);
+            // PIN 없이 연결을 켜 두었어도 다른 웹사이트가 이 기기의 브라우저로 보낸 요청에는 PIN 이 필요함
+            var from = ctx.Request.Headers.Origin.ToString(); bool foreign = from.Length > 0 && !(Uri.TryCreate(from, UriKind.Absolute, out var o) && string.Equals(o.Authority, ctx.Request.Host.Value, StringComparison.OrdinalIgnoreCase));
+            string pin = n?["pin"] as JsonValue is { } pv && pv.TryGetValue(out string ps) ? ps : null, name = n?["name"] as JsonValue is { } nv && nv.TryGetValue(out string ns) ? ns : null;
+            var (token, err) = _auth.Pair(pin, name, foreign ? null : ctx.Connection.RemoteIpAddress);
             return token == null ? Results.Json(new { error = err }, statusCode: 403) : Results.Json(new { token, name = _cfg.HostName });
         });
         _app.MapPost("/api/upload", (Delegate)Upload);
         _app.MapGet("/api/download/{id}/{name}", (string id, string name) => Download(id));
         _app.Map("/ws", Ws);
         _app.MapGet("/{**path}", (string path) => Static(path));
-        await _app.StartAsync();
+        try { await _app.StartAsync(); }
+        catch { var a = _app; _app = null; try { await a.DisposeAsync(); } catch { } throw; }
         Log.Write($"서버 시작: https://*:{_cfg.Port}");
     }
 
@@ -113,6 +117,7 @@ public sealed class Server
     {
         var dev = Bearer(ctx);
         if (dev == null) return Results.Unauthorized();
+        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } big) big.MaxRequestBodySize = null;
         string name = Path.GetFileName(ctx.Request.Query["name"].ToString());
         name = string.Concat(name.Where(c => !Path.GetInvalidFileNameChars().Contains(c))).Trim();
         if (name.Length == 0) name = "file";
@@ -174,10 +179,13 @@ public sealed class Server
             try { await ws.SendAsync(Encoding.UTF8.GetBytes("{\"t\":\"auth\",\"ok\":false}"), WebSocketMessageType.Text, true, default); await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, "unauthorized", default); } catch { }
             return;
         }
+        // PC 에서 '끊기' 를 누른 기기: 잠깐 동안은 저절로 다시 붙지 못한다 (기기에서 '다시 연결' 을 누르면 바로 됨)
+        if ((bool?)hello["again"] == true) _held.TryRemove(dev.Id, out _);
+        if (_held.TryGetValue(dev.Id, out var until) && until > DateTime.Now) { await Bye(ws); return; }
         string kind = (string)hello["kind"] ?? "input";
         var rip = ctx.Connection.RemoteIpAddress;
         bool viaP2p = rip != null && System.Net.IPAddress.IsLoopback(rip) && ctx.Request.Headers["X-RN-Via"] == "p2p";
-        var s = new Session { Device = dev.Name, DeviceId = dev.Id, Ip = viaP2p ? "P2P" : rip?.MapToIPv4().ToString(), Kind = kind };
+        var s = new Session { Device = dev.Name, DeviceId = dev.Id, Ip = viaP2p ? "P2P" : rip?.MapToIPv4().ToString(), Kind = kind, Ws = ws };
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(s.Cts.Token, ctx.RequestAborted);
         Sessions[s.Id] = s;
         if (kind == "input") Log.Write($"연결: {dev.Name} ({s.Ip})");
@@ -363,12 +371,14 @@ public sealed class Server
         finally { Watch.Changed -= OnWatch; clipWatch?.Cancel(); }
     }
 
-    readonly SemaphoreSlim _sendGate = new(1, 1);
-    async Task SendLocked(WebSocket ws, object o, CancellationToken ct)
+    /// <summary>연결마다 하나: 예전에는 모두가 하나를 같이 써서, 끊긴 줄 모르는 기기 하나가 다른 기기의 조작까지 멈추게 했다</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebSocket, SemaphoreSlim> SendGates = new();
+    static async Task SendLocked(WebSocket ws, object o, CancellationToken ct)
     {
-        await _sendGate.WaitAsync(ct);
+        var gate = SendGates.GetValue(ws, _ => new(1, 1));
+        await gate.WaitAsync(ct);
         try { await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(o), WebSocketMessageType.Text, true, ct); }
-        finally { _sendGate.Release(); }
+        finally { gate.Release(); }
     }
 
     static async Task<string> ReadText(WebSocket ws, CancellationToken ct)
@@ -385,10 +395,29 @@ public sealed class Server
         }
     }
 
+    readonly ConcurrentDictionary<string, DateTime> _held = new();
+    public const int HoldSeconds = 60;
+    static async Task Bye(WebSocket ws)
+    {
+        using var t = new CancellationTokenSource(1500);
+        try { await SendLocked(ws, new { t = "kicked" }, t.Token); await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "kicked", t.Token); } catch { }
+    }
+    /// <summary>PC 에서 '끊기': 그 기기의 조작 · 화면 · 소리를 모두 끊고, 저절로 다시 붙지 않게 1분 동안 막는다. 예전에는 1초 뒤에 기기가 스스로 다시 붙었다</summary>
     public void Kick(string id = null)
     {
-        if (id == null) Watch.StopAll(); else if (Sessions.TryGetValue(id, out var k)) Watch.Stop(k.DeviceId, "PC 에서 끊음");
-        foreach (var s in Sessions.Values) if (id == null || s.Id == id) try { s.Kicked = true; s.Cts.Cancel(); } catch { }
+        string dev = null;
+        if (id != null) { if (!Sessions.TryGetValue(id, out var k)) return; dev = k.DeviceId; Watch.Stop(dev, "PC 에서 끊음"); } else Watch.StopAll();
+        foreach (var s in Sessions.Values.Where(s => dev == null || s.DeviceId == dev))
+        {
+            _held[s.DeviceId] = DateTime.Now.AddSeconds(HoldSeconds); s.Kicked = true;
+            _ = Task.Run(async () => { if (s.Kind == "input") await Bye(s.Ws); try { s.Cts.Cancel(); } catch { } });
+        }
+    }
+    /// <summary>바로 끊기만 함 (끝낼 때 전부 · 페어링을 지운 기기)</summary>
+    public void Drop(string device = null)
+    {
+        if (device == null) _downloads.Clear();
+        foreach (var s in Sessions.Values) if (device == null || s.DeviceId == device) try { s.Kicked = true; s.Cts.Cancel(); } catch { }
     }
 }
 

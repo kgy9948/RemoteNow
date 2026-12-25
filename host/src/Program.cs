@@ -94,6 +94,7 @@ public static class Program
         Loopback = args.Contains("--loopback");
         int cd = Array.IndexOf(args, "--cfgdir");
         if (cd >= 0 && cd + 1 < args.Length) Config.Dir = args[cd + 1];
+        int rt = Array.IndexOf(args, "--root"); FakeWindows.Root = rt >= 0 && rt + 1 < args.Length ? args[rt + 1] : Loopback ? Config.Dir : null;
         int tp = Array.IndexOf(args, "--test-pin");
         if (Loopback && tp >= 0 && tp + 1 < args.Length) TestPin = args[tp + 1];
         DryInput = Loopback && args.Contains("--dry-input");
@@ -107,6 +108,9 @@ public static class Program
         {
             var hc = new Core(Config.Load()); hc.Start(); Commands.Serve(hc);
             Log.Write("headless 시험 서버");
+            if (args.Contains("--pipe")) new Thread(() => { hc.Cfg.OwnerSid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; PipeHost.Run(hc, default); }) { IsBackground = true }.Start();
+            // 시험: 표준 입력의 한 줄 = 창이 서비스에게 보내는 것과 같은 명령
+            if (args.Contains("--stdin")) for (string l; (l = Console.In.ReadLine()) != null;) try { PipeHost.Do(hc, System.Text.Json.Nodes.JsonNode.Parse(l)); } catch (Exception ex) { Log.Write("시험 명령: " + ex.Message); }
             Thread.Sleep(Timeout.Infinite);
             return 0;
         }
@@ -131,7 +135,7 @@ public static class Program
             if (Startup.RunTask()) return 0;
         }
 
-        var mutex = new Mutex(true, "Local\\RemoteNow.UI", out bool first);
+        var mutex = new Mutex(true, FakeWindows.Own("Local\\RemoteNow.UI"), out bool first);
         if (!first)
         {
             bool got = false;
@@ -139,7 +143,7 @@ public static class Program
                 try { got = mutex.WaitOne(5000); } catch (AbandonedMutexException) { got = true; }
             if (!got)
             {
-                try { using var ev = EventWaitHandle.OpenExisting("Local\\RemoteNow.Show"); ev.Set(); } catch { }
+                try { using var ev = EventWaitHandle.OpenExisting(FakeWindows.Own("Local\\RemoteNow.Show")); ev.Set(); } catch { }
                 return 0;
             }
         }
@@ -158,7 +162,7 @@ public static class Program
         Commands.Serve(core);
         if (!Loopback) TakeOverOld(cfg0);
         var win = new MainWindow(core, startHidden: hidden);
-        if (!Loopback) win.WatchBoot(cfg0, core is PipeCore);
+        win.WatchBoot(cfg0, core is PipeCore);
         int pg = Array.IndexOf(args, "--page");
         if (pg >= 0 && pg + 1 < args.Length && args[pg + 1] is "home" or "settings") win.Shown += (s, e) => win.ShowPage(args[pg + 1]);
         if (connect != null) win.Shown += (s, e) => win.Connect(connect);
@@ -200,8 +204,7 @@ public sealed class Core : ICore
     {
         // 앱이 강제로 끝나 되돌리지 못한 실험실 튜닝이 있으면 원래대로 (아직 연결이 없으므로)
         if (Tweaks.Active().Length > 0) { Log.Write("실험실: 지난번에 되돌리지 못한 값을 되돌림"); Tweaks.RevertAll(); }
-        try { Server.StartAsync().GetAwaiter().GetResult(); }
-        catch (Exception ex) { Log.Write($"서버를 열지 못함 (포트 {Cfg.Port}): {ex.Message}"); ServerError = ex.Message; }
+        if (!OpenServer(true)) { var cts = _reopen = new CancellationTokenSource(); Task.Run(() => Reopen(cts.Token)); }
         if (!Program.Loopback)
         {
             Discovery.Start(Cfg, () => Server.Fingerprint);
@@ -211,6 +214,27 @@ public sealed class Core : ICore
         Task.Run(() => Stream.Available);   // 인코더 미리 확인
         if (Cfg.Upnp && !Program.Loopback) StartUpnp();
         if (Cfg.P2p) P2p.Start();
+    }
+    CancellationTokenSource _reopen; bool _portBusy;
+    bool OpenServer(bool first)
+    {
+        try { Server.StartAsync().GetAwaiter().GetResult(); ServerError = null; _portBusy = false; return true; }
+        catch (Exception ex)
+        {
+            for (var e = ex; e != null; e = e.InnerException) if (e is Microsoft.AspNetCore.Connections.AddressInUseException or System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse or System.Net.Sockets.SocketError.AccessDenied }) _portBusy = true;
+            ServerError = ex.Message; if (first) Log.Write($"서버를 열지 못함 (포트 {Cfg.Port}), 열릴 때까지 다시 해 봄: {ex.Message}");
+            return false;
+        }
+    }
+    /// <summary>실행 방식을 바꿀 때 새 에이전트는 옛 창이 아직 포트를 쥐고 있는 동안 켜진다. 한 번 실패했다고 포기하면 다음에 PC 를 켤 때까지 원격 접속이 끊긴다</summary>
+    async Task Reopen(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(2000, ct); } catch { return; }
+            if (!OpenServer(false)) continue;
+            Log.Write($"포트 {Cfg.Port} 이(가) 비어 서버를 엶"); Changed?.Invoke(); return;
+        }
     }
     int UpnpExt => Cfg.UpnpPort > 0 ? Cfg.UpnpPort : Cfg.Port;
     CancellationTokenSource _upnp;
@@ -233,7 +257,7 @@ public sealed class Core : ICore
         if (on) StartUpnp(); else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).Wait(8000); }
         Changed?.Invoke();
     }
-    public void Stop() { Commands.RemovePorts(); P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Watch.StopAll(); Server.Kick(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
+    public void Stop() { _reopen?.Cancel(); Commands.RemovePorts(); P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Watch.StopAll(); Server.Drop(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
     public string ServerError;
 
     public Status GetStatus() => new()
@@ -241,13 +265,15 @@ public sealed class Core : ICore
         Name = Cfg.HostName, Port = Cfg.Port, Pin = Auth.CurrentPin, PinExpires = Auth.PinExpires, Fingerprint = Server.Fingerprint,
         Mode = Program.Mode, Error = ServerError, Ffmpeg = Stream.Ffmpeg, Encoder = Stream.Ffmpeg == null ? "" : Stream.Encoder,
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
-        Devices = Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToList(),
+        PortBusy = _portBusy, Devices = DeviceList(),
         Watches = Server.Watch.Live.Select(w => new Status.Watch { DeviceId = w.DeviceId, Device = w.Device, Since = w.Since, Mode = w.Mode }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
         Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin, Upnp = Cfg.Upnp, UpnpState = Upnp.State, P2p = Cfg.P2p, P2pCode = Cfg.P2p ? Cfg.P2pCode : "", P2pState = P2p.State
     };
+    List<Status.Dev> DeviceList() { lock (Cfg.Devices) return Cfg.Devices.Select(d => new Status.Dev { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen, Hash = d.TokenHash, Paired = d.Paired }).ToList(); }
     public void NewPin() => Auth.NewPin();
-    public void Forget(string id) { Auth.Forget(id); Server.Watch.Stop(id, "페어링 지움"); Server.Store.Forget(id); }
+    /// <summary>페어링을 지우면 지금 붙어 있는 것도 바로 끊는다 (잃어버린 폰이 연결된 채로 남지 않게)</summary>
+    public void Forget(string id) { Auth.Forget(id); Server.Watch.Stop(id, "페어링 지움"); Server.Store.Forget(id); Server.Drop(id); }
     public void StopWatch(string deviceId) => Server.Watch.Stop(deviceId, "PC 에서 끔");
     public void Kick(string id) => Server.Kick(id);
     public void SetName(string name) { if (!string.IsNullOrWhiteSpace(name)) { Cfg.HostName = name.Trim(); Cfg.Save(); Changed?.Invoke(); } }

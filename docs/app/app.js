@@ -41,6 +41,7 @@ const EN = {
   '자동 화질':'Auto quality','화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.':'Lowers the quality when the screen lags or the connection is slow, and raises it again once stable.',
   'PC 클립보드 자동으로 받기':'Receive the PC clipboard automatically','PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.':'Text you copy on the PC is copied to this device\'s clipboard too.',
   'PC 클립보드를 받았습니다':'Got the PC clipboard',
+  'PC 에서 연결을 끊었습니다.':'The PC ended the connection.','다시 연결':'Connect again',
   'P2P 연결 중…':'Connecting P2P…','포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.':'Connect to a PC across the internet without port forwarding.','P2P 연결 코드 (또는 링크)':'P2P connection code (or link)','코드는 PC 의 FarHand › 설정 › P2P 직접 연결 에 있습니다.':'The code is in FarHand on the PC › Settings › P2P direct connection.','코드가 올바르지 않습니다.':'That code is not valid.',
   'P2P 직접 연결을 켜 두면 밖에서도 연결됩니다':'Turn on P2P direct connection to connect from outside too','PC 가 답하지 않습니다 (PC 가 꺼져 있거나 P2P 가 꺼져 있음)':'The PC did not answer (it is off or P2P is off)','P2P 로 연결하지 못했습니다 (두 쪽 모두 엄격한 NAT 일 수 있음)':'Could not connect P2P (both sides may be behind strict NAT)','P2P 연결 시간 초과':'P2P connection timed out',
   '⚠ 이 PC 는 PIN 없이 연결하도록 설정되어 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 이 PC 를 조작할 수 있는 상태입니다. 이 기기를 PIN 없이 연결할까요?':'⚠ This PC is set to connect without a PIN. Anyone on the same Wi-Fi or Tailscale can control it right now. Connect this device without a PIN?','자동 화질: ':'Auto quality: ','이 PC 는 이 기능을 지원하지 않습니다. PC 의 FarHand 를 업데이트하세요.':'This PC does not support this. Update FarHand on the PC.'
@@ -150,10 +151,11 @@ class DcSocket {
     if (!p2pPc || p2pPc.connectionState !== 'connected') { this.readyState = 3; this.dc = { send() { }, close() { }, bufferedAmount: 0 }; p2pConnect().catch(() => { }); setTimeout(() => this.onclose && this.onclose({}), 1500); return; }
     const dc = this.dc = p2pPc.createDataChannel(label + (++p2pN), { ordered: true }); dc.binaryType = 'arraybuffer';
     dc.onopen = () => { this.readyState = 1; this.onopen && this.onopen(); };
-    dc.onclose = () => { this.readyState = 3; this.onclose && this.onclose({}); };
+    dc.onclose = () => this.end();
     dc.onerror = e => { this.onerror && this.onerror(e); };
     dc.onmessage = e => {
-      const u = new Uint8Array(e.data); this.parts.push(u.subarray(1)); if (u[0] & 2) return;
+      const u = new Uint8Array(e.data); if (u[0] & 4) { try { dc.close(); } catch { } this.end(); return; }   // PC 쪽이 이 채널을 끝냄
+      this.parts.push(u.subarray(1)); if (u[0] & 2) return;
       let n = 0; for (const p of this.parts) n += p.length; const all = new Uint8Array(n); let o = 0; for (const p of this.parts) { all.set(p, o); o += p.length; } this.parts = [];
       this.onmessage && this.onmessage({ data: (u[0] & 1) ? all.buffer : new TextDecoder().decode(all) });
     };
@@ -167,7 +169,8 @@ class DcSocket {
       if (!b.length) break;
     }
   }
-  close() { try { this.dc.close(); } catch { } }
+  end() { if (this.readyState === 3) return; this.readyState = 3; this.onclose && this.onclose({}); }
+  close() { try { if (this.dc.readyState === 'open') this.dc.send(new Uint8Array([4])); this.dc.close(); } catch { } }
 }
 let token = localStorage[TK] || '';
 // 앱(Android · Windows 클라이언트)은 PC 인증서 지문별로 토큰을 보관한다. 브라우저 저장소는 주소(IP)마다 따로라서,
@@ -249,16 +252,19 @@ async function pairNow(pin) {
 
 // ── 연결 ──
 const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+let again = false;   // '다시 연결' 을 눌러 켠 연결 (PC 에서 끊은 기기는 저절로는 다시 붙지 못함)
 let ctl = null, vid = null, aud = null, info = null, desk = { name: 'Default', secure: false, reachable: true }, hostMode = 'normal', hostVersion = '', closing = false;
 
 function open(kind, extra, onMsg, onClose, onReady) {
   const ws = P2P ? new DcSocket('ws') : new WebSocket(wsUrl());
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => ws.send(JSON.stringify(Object.assign({ token, kind }, extra || {})));
+  ws.onopen = () => ws.send(JSON.stringify(Object.assign({ token, kind }, again ? { again } : {}, extra || {})));
   ws.onmessage = e => {
     if (typeof e.data === 'string') {
       const m = JSON.parse(e.data);
       if (m.t === 'auth' && !m.ok) { ws.authFailed = true; return; }
+      if (m.t === 'kicked') { ws.kicked = true; return; }
+      if (m.t === 'auth' && kind === 'input') again = false;
       if (m.t === 'auth') { hostMode = m.mode; hostVersion = m.version || ''; if (onReady) onReady(m); if (kind === 'input') { features = new Set(m.features || []); setTimeout(() => hook('ready')); nativeMac(m.mac); if (m.p2p) nativeP2p(m.p2p); if (S['lab.clipSync']) ws.send(JSON.stringify({ t: 'clip.watch', on: true })); } return; }
       onMsg(m, null);
     } else onMsg(null, e.data);
@@ -290,10 +296,21 @@ function connectControl() {
   }, ws => {
     if (closing) return;
     hook('lost');
+    if (ws.kicked) { ended(T('PC 에서 연결을 끊었습니다.')); return; }
     if (ws.authFailed) { localStorage.removeItem(TK); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
     overlay(T('다시 연결 중…'));
     setTimeout(() => !closing && connectControl(), 1200);
   });
+}
+/** 끊긴 채로 멈춤: 까닭과 '다시 연결' 단추만 */
+function ended(text) {
+  teardown(); overlay(''); $('endedText').textContent = text; $('ended').hidden = false;
+  $('endedGo').onclick = () => { $('ended').hidden = true; again = true; begin(); };
+}
+/** 이 기기에 토큰이 있을 때: 붙기 (밖에서는 먼저 P2P 로) */
+async function begin() {
+  if (P2P) { show('view'); overlay(T('P2P 연결 중…')); try { await p2pConnect(); } catch (e) { ended(e.message); return; } }
+  start();
 }
 // 보기 전용: 마우스 · 키보드 · 터치는 보내지 않는다 (화면 · 클립보드 · 파일 · 전원 메뉴는 그대로)
 const INPUT_T = new Set(['a', 'm', 'b', 's', 'k', 'kd', 'ku', 'txt', 'touch']);
@@ -1051,9 +1068,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && vi
     return;
   }
   if (P2P) {   // 인터넷 너머: 먼저 P2P 로 붙고 나서
+    // 집에서 PIN 으로 연결해 둔 기기는 밖에서도 PIN 없이: 앱이 PC 인증서별로 보관한 토큰을 씀 (예전에는 이 화면에 토큰이 없다고 PC 화면의 PIN 을 다시 물었다)
+    if (!token) { const t = await nativeGet(); if (t) token = localStorage[TK] = t; }
     if (!token) return startPair('');
-    try { $('overlay') && overlay(T('P2P 연결 중…')); await p2pConnect(); } catch (e) { return startPair(e.message); }
-    return start();
+    return begin();
   }
   if (!token) { const t = await nativeGet(); if (t) token = localStorage[TK] = t; }
   else nativeSet(token);   // 예전 버전에서 페어링한 토큰도 앱에 옮겨 둠

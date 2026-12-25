@@ -1,5 +1,31 @@
 # FarHand 변경 기록 · Changelog
 
+## 1.8.1 (2026-12-25) — 접속이 끊기지 않게 · 보안 · Access stays on, security
+- **서비스나 "로그인 화면부터 켜기" 를 쓰는 PC**: 업데이트한 뒤 첫 화면의 **서비스 업데이트** 를 한 번 눌러 주세요 (UAC). 보안 고침은 그때 적용됩니다.
+- **실행 방식을 바꾼 뒤 원격 접속이 다음에 PC 를 켤 때까지 안 되던 문제**를 고쳤습니다. 포트를 다른 프로그램이 쓰고 있으면 기다렸다가 저절로 이어집니다
+- **서비스 업데이트를 누르면 예전 설정으로 돌아가던 문제**: P2P 가 꺼지거나 코드가 바뀌고, 지운 기기가 다시 들어올 수 있고, 꺼 둔 "PIN 없이 바로 연결" 이 켜지기도 했습니다
+- **밖에서 P2P 로 연결할 때**: 집에서 연결해 둔 폰은 PIN 을 다시 묻지 않습니다. 화질이나 모니터를 바꿀 때마다 데이터를 더 쓰던 것과, PC 쪽이 끊으면 화면이 멈춘 채로 있던 것도 고쳤습니다
+- **기기를 지우면 바로 끊깁니다.** 예전에는 연결된 기기를 지워도 스스로 끊을 때까지 조작할 수 있었습니다
+- **PC 의 끊기 단추**가 제대로 듣습니다. 예전에는 1초 뒤에 기기가 다시 붙었습니다. 다시 연결하려면 기기에서 **다시 연결** 을 누릅니다
+- "로그인 화면부터 켜기" 를 쓰는데 설정에 "일반" 으로 보이고 끌 수도 없던 문제
+- 앱이 있는 드라이브가 늦게 붙으면 로그인 화면부터 켜 두는 기능이 스스로 꺼지던 문제, 서비스를 바꾸다 실패하면 아무것도 켜져 있지 않던 문제
+- 한 설정을 바꾸면 언어 같은 다른 설정이 예전 값으로 돌아가고 처음 설정이 자꾸 다시 뜨던 문제. 설정 파일이 깨지면 사본으로 되살립니다
+- "PIN 없이 바로 연결" 을 켜도 PIN 을 묻던 문제
+- **보안**: 서비스가 쓰는 FFmpeg 를 관리자만 바꿀 수 있는 폴더에 둡니다. PIN 을 넣기 전에는 큰 자료를 받지 않습니다
+
+---
+- **PCs that use the service or start from the sign-in screen**: after updating, press **Update service** once on the first page (UAC). The security fixes apply from then on.
+- **Fixed: after changing how FarHand runs, remote access could stay off until the PC was restarted.** If another program uses the port, FarHand now waits and continues by itself
+- **Fixed: Update service brought old settings back.** P2P could switch off or change its code, removed devices could get in again, and "Connect without a PIN" could turn itself on
+- **From outside over P2P**: a phone paired at home is no longer asked for the PIN. Changing the quality or monitor no longer uses more and more data, and the picture no longer freezes when the PC ends the connection
+- **Removing a device disconnects it at once.** A connected device used to keep control until it left by itself
+- **The Disconnect button on the PC** works. Devices used to be back after a second. Press **Connect again** on the device to return
+- Fixed: Settings showed "Normal" while FarHand started from the sign-in screen, and that could not be turned off
+- Fixed: starting from the sign-in screen switched itself off when the drive with the app was late, and a failed service change left nothing running
+- Fixed: changing one setting put others, such as the language, back to old values, and the first-run setup kept coming back. A damaged settings file is restored from a copy
+- Fixed: the PIN was asked even with "Connect without a PIN" on
+- **Security**: the service keeps FFmpeg in a folder only administrators can change. Nothing large is accepted before the PIN
+
 ## 1.8.0 (2026-12-25) — 자리 기억 · 붙여넣기 서랍 · 지켜보기 · Spots, a paste drawer and watching
 - **서비스나 "로그인 화면부터 켜기" 를 쓰는 PC**: 업데이트한 뒤 첫 화면의 **서비스 업데이트** 를 한 번 눌러야 (UAC) 새 기능이 보입니다. 누르기 전에도 쓰던 연결은 그대로 됩니다. 옛 앱으로도 계속 연결됩니다.
 - **자리 기억**: 확대해서 보던 곳을 기억해 두고 한 번 눌러 갑니다. 모니터가 달라도 되고, 집과 밖 어디서 연결해도 같은 목록이 보입니다.

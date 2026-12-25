@@ -16,7 +16,8 @@ public sealed class Mqtt : IAsyncDisposable
     public static async Task<Mqtt> Connect(CancellationToken ct)
     {
         Exception last = null;
-        foreach (var b in Brokers)
+        var test = Program.Loopback ? Environment.GetEnvironmentVariable("FARHAND_TEST_BROKER") : null;   // 개발 시험용: 이 PC 안의 가짜 중계만
+        foreach (var b in test != null ? new[] { test } : Brokers)
         {
             var m = new Mqtt();
             try { await m.Open(b, ct); return m; }

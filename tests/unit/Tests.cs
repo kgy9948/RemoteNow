@@ -33,4 +33,6 @@ Ok(m.Get("a")["views"].V == "[2]" && m.Get("a")["gestures"].V == "[7]" && m.Get(
 m.Forget("a"); Ok(m.Get("a").Count == 0 && !File.ReadAllText(Path.Combine(to, "device-notes.json")).Contains("[7]"), "forgetting a device erases its notes");
 File.WriteAllText(Path.Combine(to, "device-notes.json"), "{broken"); Ok(new DeviceStore(() => ids).Get("a").Count == 0, "a broken file starts empty");
 
-Directory.Delete(dir, true); Console.WriteLine(bad == 0 ? "all passed" : bad + " failed"); return bad;
+Boot.Run(Path.Combine(dir, "boot"), Ok);
+
+Config.Dir = dir; Directory.Delete(dir, true); Console.WriteLine(bad == 0 ? "all passed" : bad + " failed"); return bad;

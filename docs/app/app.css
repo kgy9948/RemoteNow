@@ -93,11 +93,11 @@ select, input:not([type=checkbox]):not([type=range]), textarea { background:rgba
 #fileList .f { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; }
 #fileList .f span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #fileList .f small { color:var(--sub); }
-#ask { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.5); }
-#ask .card { text-align:left; }
-#ask p { margin:0 0 6px; white-space:pre-line; }
-#ask .row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
-#ask .row button { width:auto; margin:0; padding:9px 18px; font-size:15px; }
+#ask, #ended { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.5); }
+#ask .card, #ended .card { text-align:left; }
+#ask p, #ended p { margin:0 0 6px; white-space:pre-line; }
+#ask .row, #ended .row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+#ask .row button, #ended .row button { width:auto; margin:0; padding:9px 18px; font-size:15px; }
 #viewOnlyBadge { position:absolute; z-index:4; left:calc(10px + var(--sa-l)); top:calc(10px + var(--sa-t)); background:rgba(255,180,60,.92); color:#111; padding:4px 10px; border-radius:8px; font-size:12px; pointer-events:none; }
 
 /* 자리 · 서랍 · 살펴보기 · 지켜보기 · 손짓 · 두 화면 · 되감기 */

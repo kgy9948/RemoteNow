@@ -50,7 +50,7 @@ public sealed class MainWindow : Form
         _core.Changed += () => { try { BeginInvoke(new Action(OnChanged)); } catch { } };
         _tick.Tick += (s, e) => { if (_page == "home" && Visible) UpdatePinLabel(_core.GetStatus()); };
         _tick.Start();
-        var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\RemoteNow.Show");
+        var show = new EventWaitHandle(false, EventResetMode.AutoReset, FakeWindows.Own("Local\\RemoteNow.Show"));
         new Thread(() => { while (show.WaitOne()) try { BeginInvoke(new Action(Reveal)); } catch { } }) { IsBackground = true }.Start();
         Show("home");
         NowBoot.Load = () => Config.Load().BootAnim; NowBoot.Save = v => { var c = Config.Load(); c.BootAnim = v; c.Save(); }; NowBoot.Quiet = () => Shot.Mode != null;
@@ -90,7 +90,7 @@ public sealed class MainWindow : Form
         }
         _lastSessions = n;
         _tray.Text = n > 0 ? string.Format(T("FarHand · {0}대 연결 중"), n) : "FarHand";
-        if (Visible && PageStatus(_page, st) != _pageStatus)
+        if (Visible && !_busy && PageStatus(_page, st) != _pageStatus)
             Show(_page, keepScroll: true, status: st);
         else if (Visible && _page == "home")
             UpdatePinLabel(st);
@@ -226,14 +226,14 @@ public sealed class MainWindow : Form
         H(T("이 PC 에 접속"));
         string mode = st.Mode switch { "system" => T("관리자 + 서비스 (SYSTEM) — UAC · 잠금 화면 · 관리자 창까지 조작"), "admin" => T("관리자 권한 — 관리자 창까지 조작 (UAC 화면은 볼 수 없음)"), _ => T("일반 권한 — 관리자 권한 창 · UAC 는 조작할 수 없음") };
         Row(Inline("●", st.Mode == "normal" ? Warn : Good, 10f), Inline(mode, Sub, 9.5f));
-        if (!string.IsNullOrEmpty(st.Error)) P(st.Error, Bad);
+        if (!string.IsNullOrEmpty(st.Error)) P(st.PortBusy ? string.Format(T("{0} 번 포트를 다른 프로그램이 쓰고 있어 아직 연결을 받지 못합니다. 그 프로그램이 끝나면 저절로 이어집니다."), st.Port) : st.Error, Bad);
         // PC 를 껐다 켜면: 로그인 화면부터 켜지는지
         bool boot = BootReady();
         Row(Inline("●", boot ? Good : Warn, 10f), Inline(boot ? T("PC 를 켜면 로그인 화면부터 자동으로 실행됩니다 — 원격으로 로그인할 수 있습니다") : T("PC 를 다시 켜면 로그인하기 전까지 원격으로 연결할 수 없습니다"), boot ? Sub : Warn, 9.5f));
         if (!boot && (ServiceSetup.Installed || Config.Load().RunMode == "boottask"))
         {
             P(T("부팅 실행이 등록되어 있지만 지금 돌고 있지 않습니다 (업데이트 · 삭제로 파일이 바뀌었을 수 있음). 다시 등록하세요."), Bad);
-            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!ServiceSetup.RunElevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); else { WaitAgent(); Restart("--page home"); } }, true));
+            Row(Btn(T("부팅 실행 복구 (UAC)"), (s, e) => { if (!Elevated(ServiceSetup.Installed ? "--install-service" : "--install-boottask")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); else { WaitAgent(); Restart("--page home"); } }, true));
         }
         else if (!boot) Row(Btn(T("로그인 화면부터 켜기 (UAC)"), (s, e) => ApplyMode("boottask"), true));
         if (st.NoPin) P(T("⚠ PIN 없이 바로 연결이 켜져 있습니다. 같은 Wi-Fi · Tailscale 의 누구든 PIN 없이 이 PC 를 조작할 수 있습니다. (설정 › 보안 에서 끄기)"), Bad);
@@ -242,9 +242,9 @@ public sealed class MainWindow : Form
             P(string.Format(T("서비스는 {0}, 이 앱은 {1} 입니다. 서비스를 이 버전으로 바꾸세요 (UAC 확인)."), st.Version, Program.Version), Warn);
             if (System.Version.TryParse(st.Version, out var sv) && sv < new Version(1, 8, 0))
                 P(T("바꾸기 전까지 연결한 기기에서는 1.8.0 의 새 기능 (자리 기억 · 붙여넣기 서랍 · 연결 살펴보기 · 지켜보기 · 내 손짓 · 두 화면) 이 보이지 않거나 일부만 됩니다. 지금까지 쓰던 연결은 그대로 됩니다."));
-            Row(Btn(T("서비스 업데이트"), (s, e) => { if (!ServiceSetup.RunElevated(Config.Load().RunMode == "boottask" ? "--install-boottask" : "--install-service")) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); }, true));
+            Row(Btn(T("서비스 업데이트"), (s, e) => { if (!Elevated(UpdateArg())) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); Show("home", true); }, true));
         }
-        if (st.Mode != "system" && string.IsNullOrEmpty(st.Ffmpeg))
+        if (!string.IsNullOrEmpty(st.Version) && string.IsNullOrEmpty(st.Ffmpeg))
         {
             P(T("화면을 보내려면 FFmpeg 가 필요합니다 (한 번만 받으면 됨, 약 90MB)."), Warn);
             Row(Btn(T("FFmpeg 받기"), async (s, e) => await GetFfmpeg((Button)s), true));
@@ -299,7 +299,13 @@ public sealed class MainWindow : Form
     {
         b.Enabled = false;
         var prog = new Progress<int>(p => b.Text = $"{T("받는 중")} {p}%");
-        try { var exe = await FfmpegDownloader.DownloadAsync(prog); (_core as Core)?.Stream.ResetEncoders(); Show("home"); }
+        try
+        {
+            var exe = await FfmpegDownloader.DownloadAsync(prog); (_core as Core)?.Stream.ResetEncoders();
+            // 서비스는 관리자만 쓸 수 있는 폴더의 사본을 쓰므로 한 번 더 등록해 넣어 줌 (UAC)
+            if (_core is PipeCore && !Elevated(UpdateArg())) MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand");
+            Show("home");
+        }
         catch (Exception ex) { b.Enabled = true; b.Text = T("FFmpeg 받기"); MessageBox.Show(this, T("받지 못했습니다: ") + ex.Message, "FarHand"); }
     }
 
@@ -382,7 +388,7 @@ public sealed class MainWindow : Form
         H(T("설정"));
         Sec(T("실행 방식"));
         P(T("Windows 는 일반 권한 프로그램이 관리자 권한 창이나 UAC(보안 데스크톱)에 입력을 넣는 것을 막습니다. 원격으로 모든 것을 조작하려면 '관리자 + 서비스' 를 고르세요."));
-        string cur = Shot.Mode ?? (ServiceSetup.Installed ? "service" : cfg.RunMode == "boottask" && BootTask.Exists ? "boottask" : cfg.RunMode == "admin" ? "admin" : "normal");
+        string cur = Shot.Mode ?? BootKind(cfg) ?? (cfg.RunMode == "admin" ? "admin" : "normal");
         void Mode(string id, string title, string desc)
         {
             var rb = new RadioButton { Text = title, Checked = cur == id, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
@@ -538,7 +544,7 @@ public sealed class MainWindow : Form
     public void WatchBoot(Config cfg, bool viaAgent)
     {
         if (Shot.Mode != null) return;
-        int gone = 0; bool told = false; var t = new System.Windows.Forms.Timer { Interval = 5000 };
+        int gone = 0, back = 0; bool told = false; var t = new System.Windows.Forms.Timer { Interval = 5000 };
         t.Tick += (s, e) =>
         {
             bool up = BootTask.AgentUp || ServiceSetup.Running;
@@ -547,8 +553,11 @@ public sealed class MainWindow : Form
                 gone = up ? 0 : gone + 1; if (gone < 6) return;
                 t.Stop(); Log.Write("서비스 쪽이 꺼져서 앱이 직접 연결을 받도록 다시 켬"); Restart(Visible ? "" : "--tray"); return;
             }
+            // 서비스 쪽이 (다시) 켜졌으면 포트를 넘겨주고 그쪽을 보여 줌: 둘 다 있으면 서비스는 포트를 얻지 못해 UAC · 잠금 화면을 볼 수 없음
+            back = BootTask.AgentUp ? back + 1 : 0;
+            if (back >= 2) { t.Stop(); Log.Write("서비스 쪽이 켜져서 연결을 넘겨줌"); Restart(Visible ? "" : "--tray"); return; }
             if (told || !BootParts.Lost(Config.Load(), up)) return;
-            told = true; t.Stop(); Log.Write("로그인 화면부터 켜 두는 부분이 꺼져 있음");
+            told = true; Log.Write("로그인 화면부터 켜 두는 부분이 꺼져 있음");
             _tray.BalloonTipClicked += (a, b) => Reveal();
             _tray.ShowBalloonTip(15000, "FarHand", T("로그인 화면부터 켜 두는 기능이 꺼져 있습니다. 여기를 눌러 다시 켜세요."), ToolTipIcon.Warning);
         };
@@ -590,6 +599,18 @@ public sealed class MainWindow : Form
         return f.ShowDialog(this) == DialogResult.OK;
     }
 
+    static string BootKind(Config c) => BootParts.Kind(c, ServiceSetup.Installed, BootTask.Exists, BootTask.AgentUp);
+    static string UpdateArg() => BootKind(Config.Load()) == "boottask" ? "--install-boottask" : "--install-service";
+    bool _busy;
+    /// <summary>관리자 권한이 필요한 등록 · 해제. 도는 동안 다른 단추를 누르지 못하게</summary>
+    bool Elevated(string arg)
+    {
+        if (_busy) return false;
+        _busy = true; _nav.Enabled = _body.Enabled = false; UseWaitCursor = true;
+        try { return ServiceSetup.RunElevated(arg); }
+        finally { _busy = false; if (!IsDisposed) { _nav.Enabled = _body.Enabled = true; UseWaitCursor = false; } }
+    }
+
     void ApplyMode(string mode)
     {
         var cfg = Config.Load();
@@ -597,14 +618,14 @@ public sealed class MainWindow : Form
         {
             string arg = mode == "service" ? "--install-service" : "--install-boottask";
             if (MessageBox.Show(this, T("FarHand 를 Windows 서비스(SYSTEM)로 등록합니다. UAC 확인 창이 한 번 뜹니다.\n\n등록하면 이 PC 를 페어링한 기기는 UAC · 잠금 화면 · 모든 관리자 창까지 조작할 수 있습니다. 믿는 기기만 페어링하세요."), "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { Show("settings"); return; }
-            if (!ServiceSetup.RunElevated(arg)) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); Show("settings"); return; }
+            if (!Elevated(arg)) { MessageBox.Show(this, T("서비스를 등록하지 못했습니다 (UAC 를 취소했거나 오류). 로그 폴더의 host.log 를 확인하세요."), "FarHand"); Show("settings"); return; }
             Startup.SetRun(true);
             if (Startup.TaskExists) ElevatedTask(false);
             WaitAgent();
             Restart("--page home");   // 창을 다시 띄움: 알림 영역으로 숨으면 꺼진 것처럼 보임
             return;
         }
-        if ((ServiceSetup.Installed || BootTask.Exists) && !ServiceSetup.RunElevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "FarHand"); Show("settings"); return; }
+        if (BootKind(cfg) != null && !Elevated("--uninstall-service")) { MessageBox.Show(this, T("서비스를 해제하지 못했습니다."), "FarHand"); Show("settings"); return; }
         cfg = Config.Load();
         cfg.RunMode = mode; cfg.Save();
         if (mode == "admin")
@@ -625,7 +646,7 @@ public sealed class MainWindow : Form
     bool ElevatedTask(bool create)
     {
         if (Native.IsAdmin) { if (create) return Startup.CreateTask(); Startup.DeleteTask(); return true; }
-        return ServiceSetup.RunElevated(create ? "--create-task" : "--delete-task");
+        return Elevated(create ? "--create-task" : "--delete-task");
     }
 
     void RestartElevated()
@@ -654,7 +675,7 @@ public sealed class MainWindow : Form
 
     void Restart(string args)
     {
-        Process.Start(new ProcessStartInfo(Environment.ProcessPath, $"--wait-pid {Environment.ProcessId} {args}".Trim()) { UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath, $"--wait-pid {Environment.ProcessId} {args}".Trim() + FakeWindows.Again) { UseShellExecute = false });
         _exiting = true; Close();
     }
 
