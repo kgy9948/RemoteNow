@@ -23,6 +23,8 @@ public sealed class Status
     public bool P2p { get; set; } public string P2pCode { get; set; } public string P2pState { get; set; }
     /// <summary>포트를 다른 프로그램이 쓰고 있어 기다리는 중 (Error 의 글 대신 창이 자기 언어로 보여 줌)</summary>
     public bool PortBusy { get; set; }
+    /// <summary>기본 화질 (1.8.2 부터). 0 = 옛 서비스</summary>
+    public int MaxWidth { get; set; }
     /// <summary>기기가 지켜보고 있는 화면 부분 (1.8.0 부터: 옛 서비스는 주지 않음)</summary>
     public List<Watch> Watches { get; set; } = new();
     public sealed class Watch { public string DeviceId { get; set; } public string Device { get; set; } public DateTime Since { get; set; } public string Mode { get; set; } }
@@ -98,6 +100,8 @@ public static class PipeHost
         switch ((string)n?["op"])
         {
             case "newpin": core.NewPin(); break;
+            case "test.screens": Screens.TestTurned = Program.TestScreen != null; break;
+            case "lang": I18n.Init((string)n["v"] == "en" ? "en" : "ko"); break;   // 상태 글 (P2P · UPnP) 을 창의 언어로
             case "forget": core.Forget((string)n["id"]); break;
             case "kick": core.Kick((string)n["id"]); break;
             case "name": core.SetName((string)n["name"]); break;
@@ -150,6 +154,7 @@ public sealed class PipeCore : ICore
                         _p = new NamedPipeClientStream(".", PipeHost.Name, PipeDirection.InOut);
                         _p.Connect(1500);
                         _r = new StreamReader(_p, Encoding.UTF8); _w = new StreamWriter(_p, new UTF8Encoding(false)) { AutoFlush = true };
+                        _w.WriteLine(JsonSerializer.Serialize(new { op = "lang", v = I18n.English ? "en" : "ko" })); if (_r.ReadLine() == null) throw new IOException("closed");
                     }
                     _w.WriteLine(JsonSerializer.Serialize(req));
                     var line = _r.ReadLine();
@@ -508,6 +513,8 @@ public static class BootParts
         if (string.IsNullOrEmpty(installPath)) return false;
         string root = Path.GetPathRoot(installPath), dir = Path.GetDirectoryName(installPath);
         if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return false;
+        // 업데이트가 도중에 멈춰 exe 만 없는 것은 지운 것이 아니다: 설치 기록이나 밀어 둔 옛 파일이 아직 있음
+        if (File.Exists(Path.Combine(dir, "uninstall.dat")) || File.Exists(Path.Combine(dir, "FarHand.exe.old"))) return false;
         return !File.Exists(installPath) && !File.Exists(Path.Combine(dir, "FarHand.exe"));
     }
     /// <summary>지금 쓰는 '로그인 화면부터' 방식. 일반 권한에서는 SYSTEM 작업이 보이지 않으므로 (있어도 '없음' 으로 나옴) 설정에 적힌 것 · 돌고 있는 에이전트로 앎</summary>

@@ -10,8 +10,22 @@ public sealed class AudioOut
 {
     readonly object _gate = new();
     readonly List<System.Threading.Channels.ChannelWriter<byte[]>> _listeners = new();
-    WasapiLoopbackCapture _cap;
+    WasapiLoopbackCapture _cap; string _device; System.Threading.Timer _look;
     int _rate = 48000;
+
+    /// <summary>헤드폰을 꽂는 등 기본 출력이 바뀌거나 캡처가 멈추면 새 장치로 다시 (예전에는 모두 소리를 끌 때까지 조용했음). 소리 규격은 연결할 때 알려 주므로, 듣던 연결을 끝내 기기가 다시 붙게 한다</summary>
+    static string DefaultDevice() { try { using var e = new MMDeviceEnumerator(); using var d = e.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia); return d.ID; } catch { return null; } }
+    void Look()
+    {
+        var now = DefaultDevice();
+        lock (_gate)
+        {
+            if (_listeners.Count == 0 || _cap != null && now == _device) return;
+            Log.Write("소리: 출력 장치가 바뀌어 다시 시작");
+            foreach (var l in _listeners) l.TryComplete();
+            StopCapture();
+        }
+    }
 
     public async Task Serve(WebSocket ws, CancellationToken ct)
     {
@@ -20,6 +34,7 @@ public sealed class AudioOut
         {
             _listeners.Add(ch.Writer);
             if (_cap == null) StartCapture();
+            _look ??= new System.Threading.Timer(_ => Look(), null, 2000, 2000);
         }
         try
         {
@@ -32,12 +47,13 @@ public sealed class AudioOut
         }
         catch (OperationCanceledException) { }
         catch (WebSocketException) { }
+        catch (System.Threading.Channels.ChannelClosedException) { }
         finally
         {
             lock (_gate)
             {
                 _listeners.Remove(ch.Writer);
-                if (_listeners.Count == 0) StopCapture();
+                if (_listeners.Count == 0) { StopCapture(); _look?.Dispose(); _look = null; }
             }
         }
     }
@@ -46,7 +62,8 @@ public sealed class AudioOut
     {
         try
         {
-            _cap = new WasapiLoopbackCapture();
+            _device = DefaultDevice(); _cap = new WasapiLoopbackCapture();
+            var cap = _cap;
             var fmt = _cap.WaveFormat;
             _rate = fmt.SampleRate;
             int chs = fmt.Channels;
@@ -71,7 +88,7 @@ public sealed class AudioOut
                 }
                 lock (_gate) foreach (var l in _listeners) l.TryWrite(outb);
             };
-            _cap.RecordingStopped += (s, e) => { if (e.Exception != null) Log.Write("소리 캡처 멈춤: " + e.Exception.Message); };
+            _cap.RecordingStopped += (s, e) => { if (e.Exception != null) Log.Write("소리 캡처 멈춤: " + e.Exception.Message); if (_cap == cap) _device = null; };   // 다음 살펴보기 때 다시
             _cap.StartRecording();
         }
         catch (Exception ex) { Log.Write("소리 캡처를 시작하지 못함: " + ex.Message); _cap = null; }

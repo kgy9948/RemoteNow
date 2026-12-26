@@ -174,7 +174,7 @@ FarHand 처음 설정	FarHand setup
 FarHand 를 어떻게 쓸지 정합니다. 나중에 설정에서 언제든 바꿀 수 있습니다.	Choose how you'll use FarHand. You can change everything later in Settings.
 1. 이 PC 의 이름	1. Name of this PC
 2. PC 를 켤 때	2. When the PC turns on
-로그인 화면부터 자동 실행 — 다시 시작해도 원격으로 로그인 (추천 · UAC 한 번)	Start at the sign-in screen — sign in remotely even after a restart (recommended · one UAC prompt)
+로그인 화면부터 자동 실행 — 다시 시작해도 원격으로 로그인 (추천 · UAC 한 번)	Start at the sign-in screen: sign in remotely after a restart (one UAC prompt)
 로그인하면 트레이에서 시작	Start in the tray when I sign in
 지금 방식 그대로	Keep the current mode
 지금 방식 그대로 (로그인 화면부터 실행 중)	Keep the current mode (already starts at the sign-in screen)
@@ -201,3 +201,7 @@ P2P 직접 연결 — 포트포워딩 · 서버 없이 (추천)	P2P direct conne
 그만	Stop
 그 부분만 메모리에서 견주고 그림은 저장하지 않습니다. 기기와 연결이 끊겨도 이어집니다.	Only that part is compared, in memory, and no picture is saved. It goes on even if the device disconnects.
 {0} 번 포트를 다른 프로그램이 쓰고 있어 아직 연결을 받지 못합니다. 그 프로그램이 끝나면 저절로 이어집니다.	Another program is using port {0}, so connections are not accepted yet. This continues by itself when that program ends.
+복사됨	Copied
+복사하지 못함	Couldn't copy
+저장됨	Saved
+{0} 에 연결하지 못했습니다.\n\n그 PC 가 켜져 있고 FarHand 가 실행 중인지, 주소가 맞는지 확인하세요.	Couldn't connect to {0}.\n\nCheck that the PC is on, FarHand is running there and the address is right.

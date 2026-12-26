@@ -46,10 +46,23 @@ class ViewerActivity : Activity() {
     private lateinit var addr: String
     private var asked = false
     @Volatile private var fp = ""   // 이 PC 의 인증서 지문 (토큰 보관 열쇠)
+    @Volatile private var p2p: String? = null
+    private var started: android.net.Network? = null   // 이 화면을 열 때의 네트워크
+    private fun network() = getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork
     private var insetJs = ""          // 노치 · 시스템 바 영역 (CSS px) 을 페이지에 알리는 스크립트
 
     inner class Bridge {
         @JavascriptInterface fun close() = runOnUiThread { finish() }
+        /** 연결이 끊긴 뒤 이 주소로 계속 닿지 않음 (집 밖으로 나감): 저장해 둔 P2P 코드가 있으면 그것으로 다시 엶 */
+        @JavascriptInterface fun reopen() { val code = Hosts.load(this@ViewerActivity).firstOrNull { it.addr == addr }?.p2p.orEmpty(); if (code.isBlank() || p2p != null) return
+            // 폰의 네트워크가 그대로면 PC 가 다시 켜지는 중일 수 있으므로 이 주소로 계속 기다림
+            val now = network(); if (now == null || now == started) return
+            thread {
+                val host = addr.substringBeforeLast(':').trim('[', ']'); val port = addr.substringAfterLast(':').toIntOrNull() ?: 48300
+                val up = try { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 2500); true } } catch (_: Exception) { false }
+                if (!up) runOnUiThread { if (!isDestroyed && p2p == null) { p2p = code; Toast.makeText(this@ViewerActivity, R.string.p2p_via, Toast.LENGTH_SHORT).show(); web.loadUrl(startUrl()) } }
+            }
+        }
         @JavascriptInterface fun getToken(): String = Hosts.token(this@ViewerActivity, fp)
         @JavascriptInterface fun setToken(t: String) = Hosts.setToken(this@ViewerActivity, fp, t)
         /** 깨우기(Wake-on-LAN)용 MAC 을 PC 목록에 저장 */
@@ -117,12 +130,13 @@ class ViewerActivity : Activity() {
     }
 
     /** 같은 Wi-Fi: PC 주소 그대로. P2P: 웹사이트의 같은 화면이 WebRTC 로 PC 에 붙음 */
-    private fun startUrl(): String = intent.getStringExtra("p2p")?.let { "https://kgy9948.github.io/FarHand/app/?client=android#p2p=$it" } ?: "https://$addr/?client=android"
+    private fun startUrl(): String = p2p?.let { "https://kgy9948.github.io/FarHand/app/?client=android#p2p=$it" } ?: "https://$addr/?client=android"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         addr = intent.getStringExtra("addr") ?: run { finish(); return }
+        p2p = intent.getStringExtra("p2p"); started = network()
         fp = Hosts.load(this).firstOrNull { it.addr == addr }?.fp ?: ""
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         web = WebView(this).apply {
@@ -142,6 +156,8 @@ class ViewerActivity : Activity() {
                 val d = resources.displayMetrics.density
                 insetJs = "(function(s){s.setProperty('--rn-in-t','${i.top / d}px');s.setProperty('--rn-in-r','${i.right / d}px');" +
                     "s.setProperty('--rn-in-b','${i.bottom / d}px');s.setProperty('--rn-in-l','${i.left / d}px');" +
+                    // 폰 키보드 높이: 아래에 있는 패널이 그 위로 올라감 (예전에는 쓰고 있는 칸이 키보드에 가렸음)
+                    "s.setProperty('--rn-kb','${ins.getInsets(WindowInsets.Type.ime()).bottom / d}px');" +
                     "dispatchEvent(new Event('rn-insets'))})(document.documentElement.style)"
                 pushInsets()
                 v.onApplyWindowInsets(ins)
@@ -203,8 +219,12 @@ class ViewerActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        AlertDialog.Builder(this).setMessage(R.string.leave_q)
-            .setPositiveButton(R.string.ok) { _, _ -> finish() }.setNegativeButton(R.string.cancel, null).show()
+        // 열려 있는 패널 · 묻는 창 · 메뉴가 있으면 그것부터 닫음
+        web.evaluateJavascript("!!(window.rnBack&&rnBack())") { r ->
+            if (r == "true" || isFinishing || isDestroyed) return@evaluateJavascript
+            AlertDialog.Builder(this).setMessage(R.string.leave_q)
+                .setPositiveButton(R.string.ok) { _, _ -> finish() }.setNegativeButton(R.string.cancel, null).show()
+        }
     }
 
     // 🧪 실험실: 원격 화면이 보이는 동안만 (화면을 떠나면 바로 원래대로)
@@ -217,6 +237,8 @@ class ViewerActivity : Activity() {
 
     inner class Client : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) { pushInsets() }
+        /** 메모리가 모자라 화면 엔진이 꺼짐: 앱까지 꺼지지 않게 이 화면만 다시 엶 */
+        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { if (!isFinishing) recreate(); return true }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != addr.substringBefore(':').trim('[', ']')
 

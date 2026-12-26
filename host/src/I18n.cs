@@ -12,8 +12,8 @@ public static class I18n
     public static void Init(string lang)
     {
         English = lang == "en" || (lang != "ko" && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ko");
-        if (!English) return;
-        _en = new();
+        if (!English || _en != null) return;
+        var en = new Dictionary<string, string>();
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("i18n_en.tsv");
         if (s == null) return;
         using var r = new StreamReader(s);
@@ -21,8 +21,9 @@ public static class I18n
         while ((l = r.ReadLine()) != null)
         {
             int t = l.IndexOf('\t');
-            if (t > 0) _en[l[..t].Replace("\\n", "\n")] = l[(t + 1)..].Replace("\\n", "\n");
+            if (t > 0) en[l[..t].Replace("\\n", "\n")] = l[(t + 1)..].Replace("\\n", "\n");
         }
+        _en = en;
     }
 
     public static string T(string ko) => English && _en != null && _en.TryGetValue(ko, out var e) ? e : ko;

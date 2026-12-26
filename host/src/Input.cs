@@ -12,7 +12,8 @@ namespace RemoteNow;
 /// </summary>
 public static class Input
 {
-    static readonly BlockingCollection<Action> Queue = new(new ConcurrentQueue<Action>(), 512);
+    static readonly BlockingCollection<Action> Queue = new();
+    const int Busy = 512;
     static IntPtr _desk;
     public static string Desktop { get; private set; } = "Default";
     static bool _touchReady;
@@ -50,7 +51,8 @@ public static class Input
         }
     }
 
-    static void Post(Action a) { if (!Queue.TryAdd(a)) { /* 밀리면 버림 (지연이 쌓이지 않게) */ } }
+    /// <summary>밀리면 움직임만 버림 (지연이 쌓이지 않게). 떼는 것을 버리면 키 · 버튼이 눌린 채로 남는다</summary>
+    static void Post(Action a, bool move = false) { if (Queue.Count < (move ? Busy : Busy * 16)) Queue.Add(a); }
 
     // ── 메시지 처리 (웹 클라이언트 · 앱 공통) ──
     public static void Handle(JsonNode n)
@@ -59,8 +61,8 @@ public static class Input
         if (Program.DryInput) { try { File.AppendAllText(Path.Combine(Config.Dir, "dry-input.log"), n.ToJsonString() + Environment.NewLine); } catch { } return; }
         switch ((string)n["t"])
         {
-            case "a": { double x = (double?)n["x"] ?? 0, y = (double?)n["y"] ?? 0; var r = Mon(n); Post(() => MoveTo(x, y, r)); break; }
-            case "m": { int dx = (int)Math.Round((double?)n["dx"] ?? 0), dy = (int)Math.Round((double?)n["dy"] ?? 0); Post(() => Send(M(MOVE, dx, dy))); break; }
+            case "a": { double x = (double?)n["x"] ?? 0, y = (double?)n["y"] ?? 0; var r = Mon(n); Post(() => MoveTo(x, y, r), true); break; }
+            case "m": { int dx = (int)Math.Round((double?)n["dx"] ?? 0), dy = (int)Math.Round((double?)n["dy"] ?? 0); Post(() => Send(M(MOVE, dx, dy)), true); break; }
             case "b": { string b = (string)n["b"] ?? "left", a = (string)n["a"] ?? "click"; Post(() => Button(b, a)); break; }
             case "s": { int dy = (int)((double?)n["dy"] ?? 0), dx = (int)((double?)n["dx"] ?? 0); Post(() => { if (dy != 0) Send(M(WHEEL, data: dy)); if (dx != 0) Send(M(HWHEEL, data: dx)); }); break; }
             case "k": { string keys = (string)n["keys"] ?? ""; Post(() => Combo(keys)); break; }
@@ -72,7 +74,7 @@ public static class Input
                 var r = Mon(n);
                 var pts = (n["pts"] as JsonArray)?.Select(p => (id: (int)((int?)p["id"] ?? 0), x: (double?)p["x"] ?? 0, y: (double?)p["y"] ?? 0, s: (string)p["s"] ?? "move")).ToList();
                 _lastTouchMsg = Environment.TickCount64;
-                if (pts != null && pts.Count > 0) Post(() => Touch(pts, r));
+                if (pts != null && pts.Count > 0) Post(() => Touch(pts, r), pts.All(p => p.s == "move"));
                 break;
             }
             case "release": Post(ReleaseAll); break;
@@ -141,7 +143,11 @@ public static class Input
         foreach (var b in Held.ToList()) Button(b, "up");
         if (Contacts.Count > 0) Touch(Contacts.Keys.Select(id => (id, Contacts[id].X / 1.0, Contacts[id].Y / 1.0, "cancel")).ToList(), Rectangle.Empty);
     }
-    public static void Release() { if (!Program.DryInput) Post(ReleaseAll); }
+    public static void Release()
+    {
+        if (Program.DryInput) { try { File.AppendAllText(Path.Combine(Config.Dir, "dry-input.log"), "{\"t\":\"released\"}" + Environment.NewLine); } catch { } return; }
+        Post(ReleaseAll);
+    }
 
     /// <summary>"ctrl+alt+del", "win+d", "alt+tab" 같은 조합</summary>
     static void Combo(string combo)
@@ -160,7 +166,8 @@ public static class Input
         var seq = new List<INPUT>();
         foreach (char c in text)
         {
-            if (c == '\n') { seq.Add(K(0x0D, false)); seq.Add(K(0x0D, true)); continue; }
+            if (c == '\r') continue;   // Windows 줄 끝 (\r\n) 이 두 줄로 들어가지 않게
+            if (c is '\n' or '\t') { ushort vk = c == '\n' ? (ushort)0x0D : (ushort)0x09; seq.Add(K(vk, false)); seq.Add(K(vk, true)); continue; }
             seq.Add(new INPUT { type = 1, u = new INPUTUNION { ki = new KEYBDINPUT { wScan = c, dwFlags = UNICODE } } });
             seq.Add(new INPUT { type = 1, u = new INPUTUNION { ki = new KEYBDINPUT { wScan = c, dwFlags = UNICODE | KEYUP } } });
         }
@@ -170,6 +177,7 @@ public static class Input
     public static ushort Vk(string name)
     {
         name = name.Trim().ToLowerInvariant();
+        if (name.Length == 1 && ";=,-./`[\\]'".IndexOf(name[0]) is >= 0 and int oem) return new ushort[] { 186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222 }[oem];   // Ctrl + - 처럼 기호와 함께
         if (name.Length == 1) { char c = char.ToUpperInvariant(name[0]); if (c is >= 'A' and <= 'Z' or >= '0' and <= '9') return c; }
         if (name.Length >= 2 && name[0] == 'f' && int.TryParse(name[1..], out int fn) && fn is >= 1 and <= 24) return (ushort)(0x70 + fn - 1);
         if (name.StartsWith("vk") && ushort.TryParse(name[2..], out ushort raw)) return raw;
@@ -261,9 +269,10 @@ public static class Screens
     [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, EnumProc cb, IntPtr d);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfoW(IntPtr h, ref MONITORINFOEX mi);
 
+    public static bool TestTurned;   // 시험: 모니터 하나를 빼고 남은 것을 세로로
     public static List<Mon> List()
     {
-        if (Program.TestScreen != null) return new() { new("TEST1", new(0, 0, 1920, 1080), true), new("TEST2", new(1920, 0, 1280, 720), false) };
+        if (Program.TestScreen != null) return TestTurned ? new() { new("TEST1", new(0, 0, 1080, 1920), true) } : new() { new("TEST1", new(0, 0, 1920, 1080), true), new("TEST2", new(1920, 0, 1280, 720), false) };
         var list = new List<Mon>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr hdc, ref RECTW r, IntPtr d) =>
         {

@@ -58,11 +58,11 @@ public sealed class Streamer
                     {
                         try
                         {
-                            var psi = new ProcessStartInfo(ff, $"-hide_banner -loglevel error -f lavfi -i color=black:s=640x360:r=30 -frames:v 3 -c:v {enc} -f null -")
+                            var psi = new ProcessStartInfo(ff, $"-hide_banner -nostdin -loglevel error -f lavfi -i color=black:s=640x360:r=30 -frames:v 3 -c:v {enc} -f null -")
                             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
                             using var p = Process.Start(psi);
-                            p.StandardError.ReadToEnd();
-                            if (p.WaitForExit(8000) && p.ExitCode == 0) list.Add(enc);
+                            _ = p.StandardError.ReadToEndAsync();   // 드라이버가 멈춰 끝나지 않는 인코더가 있어도 화면이 영영 안 나오지 않게
+                            if (p.WaitForExit(8000)) { if (p.ExitCode == 0) list.Add(enc); } else { Log.Write("인코더 시험이 끝나지 않아 넘어감: " + enc); p.Kill(); }
                         }
                         catch { }
                     }
@@ -74,6 +74,8 @@ public sealed class Streamer
     }
     public void ResetEncoders() { _available = null; }
 
+    /// <summary>창에 보여 줄 것: 아직 알아보는 중이면 기다리지 않음 (예전에는 켤 때 창이 인코더 시험이 끝날 때까지 뜨지 않았다)</summary>
+    public string Known => _available == null ? "…" : Encoder;
     public string Encoder
     {
         get
@@ -169,7 +171,7 @@ public sealed class Streamer
         (int w, int fps, int kbps) p = Presets.TryGetValue(quality ?? "", out var pp) ? pp : (Math.Min(_cfg.MaxWidth, 3840), _cfg.Fps, _cfg.Kbps);
         int w = Math.Min(p.w, r.Width) & ~1;
         int h = (int)Math.Round((double)r.Height * w / r.Width) & ~1;
-        string key = $"{mon}|{w}|{p.fps}|{p.kbps}";
+        string key = $"{mon}|{r.Width}x{r.Height}|{w}|{p.fps}|{p.kbps}";
         Capture cap;
         lock (_caps)
         {
@@ -178,8 +180,12 @@ public sealed class Streamer
         var stat = new ViewerStat { Sid = sid, DeviceId = deviceId };
         int madeAt = cap.Made;
         stat.Source = () => { int now = cap.Made, n = now - madeAt; madeAt = now; return (n, p.fps, cap.Gdi); };
-        var ch = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(90) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true }, _ => stat.Drop());
+        var ch = new FrameQueue(Math.Max(8, p.fps * 2 / 5), stat.Drop);
         _stats[sid] = stat;
+        // 모니터를 빼거나 해상도 · 방향이 바뀌면 이 연결을 끝냄 → 기기가 바로 다시 붙으면서 새 목록과 크기를 받음 (예전에는 늘어난 그림에 엇나간 자리를 누르게 됨)
+        string shape = string.Join(" ", mons.Select(m => m.Rect));
+        using var moved = CancellationTokenSource.CreateLinkedTokenSource(ct); ct = moved.Token;
+        using var look = new System.Threading.Timer(_ => { try { var now = Screens.List(); if (now.Count > 0 && string.Join(" ", now.Select(m => m.Rect)) != shape) moved.Cancel(); } catch { } }, null, 1000, 1000);
         await Send(ws, new
         {
             t = "info", w, h, mon, fps = p.fps, kbps = p.kbps, encoder = Encoder, sid,
@@ -189,12 +195,11 @@ public sealed class Streamer
         ViewersChanged?.Invoke();
         try
         {
-            var reader = ch.Reader;
             var sendDesk = cap.Desktop;
             await Send(ws, new { t = "desk", name = sendDesk }, ct);
             while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
             {
-                var frame = await reader.ReadAsync(ct);
+                var frame = await ch.Read(ct);
                 if (frame.Length == 0)
                 {
                     await Send(ws, new { t = "desk", name = cap.Desktop }, ct);
@@ -202,7 +207,7 @@ public sealed class Streamer
                 }
                 long t0 = Stopwatch.GetTimestamp();
                 await ws.SendAsync(frame, WebSocketMessageType.Binary, true, ct);
-                stat.Sent(frame.Length, Stopwatch.GetTimestamp() - t0, reader.Count);
+                stat.Sent(frame.Length, Stopwatch.GetTimestamp() - t0, ch.Count);
             }
         }
         catch (OperationCanceledException) { }
@@ -223,7 +228,7 @@ public sealed class Streamer
     sealed class Capture
     {
         readonly Streamer _s; readonly int _mon, _mw, _mh, _w, _h, _fps, _kbps;
-        readonly List<ChannelWriter<byte[]>> _viewers = new();
+        readonly List<FrameQueue> _viewers = new();
         readonly List<byte[]> _gop = new();     // 마지막 키프레임부터의 프레임 → 새 시청자가 바로 화면을 본다
         readonly CancellationTokenSource _cts = new();
         public string Desktop = "Default";
@@ -239,15 +244,8 @@ public sealed class Streamer
         }
 
         public int Count { get { lock (_viewers) return _viewers.Count; } }
-        public void Add(Channel<byte[]> ch)
-        {
-            lock (_viewers)
-            {
-                foreach (var f in _gop) ch.Writer.TryWrite(f);
-                _viewers.Add(ch.Writer);
-            }
-        }
-        public bool Remove(Channel<byte[]> ch) { lock (_viewers) { _viewers.Remove(ch.Writer); ch.Writer.TryComplete(); return _viewers.Count == 0; } }
+        public void Add(FrameQueue q) { lock (_viewers) { q.Fill(_gop); _viewers.Add(q); } }
+        public bool Remove(FrameQueue q) { lock (_viewers) { _viewers.Remove(q); return _viewers.Count == 0; } }
         public void Stop() { _cts.Cancel(); }
 
         void Broadcast(byte[] au, bool key)
@@ -257,7 +255,7 @@ public sealed class Streamer
             {
                 if (key) _gop.Clear();
                 if (_gop.Count < 240) _gop.Add(au);
-                foreach (var v in _viewers) v.TryWrite(au);   // 밀린 시청자는 이번 프레임을 놓친다 (클라이언트가 다음 키프레임까지 기다림)
+                foreach (var v in _viewers) v.Push(au, key);
             }
         }
 
@@ -270,7 +268,7 @@ public sealed class Streamer
                 if (desk != Desktop)
                 {
                     Desktop = desk;
-                    lock (_viewers) { _gop.Clear(); foreach (var v in _viewers) v.TryWrite(Array.Empty<byte>()); }
+                    lock (_viewers) { _gop.Clear(); foreach (var v in _viewers) v.Reset(); }
                 }
                 var enc = _s.Encoder;
                 bool scale = _w != _mw || _h != _mh;
@@ -365,6 +363,37 @@ public sealed class Streamer
                 if (t is >= 1 and <= 5) slice = true;
             }
         return slice;
+    }
+}
+
+/// <summary>
+/// 보는 사람 하나에게 보낼 프레임. 줄이 느려 밀리면 쌓아 두지 않고 비운 뒤 다음 키프레임부터 다시 보낸다.
+/// (예전에는 90장까지 쌓여 1.5초 늦은 화면을 계속 보았고, 중간 프레임이 빠진 채로 보내 다음 키프레임까지 그림이 깨졌다)
+/// </summary>
+public sealed class FrameQueue
+{
+    readonly Queue<byte[]> _q = new(); readonly SemaphoreSlim _any = new(0); readonly int _max; readonly Action _drop; bool _wait;
+    public FrameQueue(int max, Action drop) { _max = max; _drop = drop; }
+    public int Count { get { lock (_q) return _q.Count; } }
+    void Add(byte[] f) { _q.Enqueue(f); _any.Release(); }
+    void Clear() { for (int n = _q.Count(f => f.Length > 0); n > 0; n--) _drop?.Invoke(); _q.Clear(); }
+    /// <summary>새로 붙은 사람: 마지막 키프레임부터 한꺼번에</summary>
+    public void Fill(List<byte[]> gop) { lock (_q) { foreach (var f in gop) Add(f); _wait = gop.Count == 0; } }
+    public void Push(byte[] f, bool key)
+    {
+        lock (_q)
+        {
+            if (_wait && !key) { _drop?.Invoke(); return; }
+            if (key) { _wait = false; if (_q.Count > _max / 4) Clear(); }        // 새 키프레임이 왔으니 밀린 것은 필요 없음
+            else if (_q.Count >= _max) { Clear(); _wait = true; _drop?.Invoke(); return; }
+            Add(f);
+        }
+    }
+    /// <summary>데스크톱이 바뀜 (빈 프레임으로 알림)</summary>
+    public void Reset() { lock (_q) { Clear(); _wait = true; Add(Array.Empty<byte>()); } }
+    public async Task<byte[]> Read(CancellationToken ct)
+    {
+        while (true) { await _any.WaitAsync(ct); lock (_q) if (_q.Count > 0) return _q.Dequeue(); }   // 비워진 만큼은 헛돌고 넘어감
     }
 }
 

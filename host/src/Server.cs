@@ -61,7 +61,7 @@ public sealed class Server
             k.Listen(Program.Loopback ? IPAddress.Loopback : IPAddress.Any, _cfg.Port, l => l.UseHttps(Cert));
         });
         _app = b.Build();
-        _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
+        _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(5), KeepAliveTimeout = TimeSpan.FromSeconds(15) });   // 줄이 끊긴 기기 (Wi-Fi 가 사라짐 · 폰이 꺼짐) 를 알아챔
         _app.Use(async (ctx, next) =>
         {
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -276,7 +276,7 @@ public sealed class Server
 
     async Task InputLoop(WebSocket ws, PairedDevice dev, CancellationToken ct)
     {
-        string device = dev.Name, lastDesk = null;
+        string device = dev.Name, lastDesk = null; long heard = Environment.TickCount64; bool holding = false;
         CancellationTokenSource clipWatch = null;
         CpuMeter cpu = null; long lastHealth = 0, lastWatch = 0; var logged = new HashSet<string>();
         void OnWatch(string id) { if (id == dev.Id) _ = Task.Run(async () => { try { await SendLocked(ws, Watch.For(id), ct); } catch { } }); }
@@ -289,6 +289,8 @@ public sealed class Server
             {
                 while (await deskTimer.WaitForNextTickAsync(ct))
                 {
+                    // 기기는 2초마다 신호를 보낸다. 누른 채로 5초 동안 아무 소식이 없으면 줄이 끊긴 것으로 보고 키 · 버튼을 뗌
+                    if (holding && Environment.TickCount64 - Interlocked.Read(ref heard) > 5000) { holding = false; Input.Release(); Log.Write($"소식이 없어 누른 키를 뗌: {device}"); }
                     var d = Native.InputDesktop();
                     if (d != lastDesk) { lastDesk = d; await SendLocked(ws, new { t = "desk", name = d, secure = Native.IsSecure(d), reachable = Native.IsSystem || !Native.IsSecure(d) }, ct); }
                 }
@@ -299,8 +301,11 @@ public sealed class Server
         {
             var txt = await ReadText(ws, ct);
             if (txt == null) break;
+            Interlocked.Exchange(ref heard, Environment.TickCount64);
             JsonNode n; try { n = JsonNode.Parse(txt); } catch { continue; }
-            switch ((string)n?["t"])
+            string what; try { what = (string)n?["t"]; } catch { continue; }
+            if (what is "kd" or "touch" || what == "b" && (string)n["a"] == "down") holding = true;
+            switch (what)
             {
                 case "ping": await SendLocked(ws, new { t = "pong", c = (double?)n["c"] ?? 0 }, ct); break;
                 case "clip.set":

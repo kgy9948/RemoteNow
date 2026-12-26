@@ -46,7 +46,7 @@
     <string name="upd_downloading">FarHand %1$s 받는 중…</string>
     <string name="upd_need_install">FarHand 에 앱 설치 권한을 허용한 뒤 업데이트를 다시 누르세요.</string>
     <string name="upd_failed">업데이트하지 못했습니다: %1$s</string>
-    <string name="upd_size">받은 파일 크기가 맞지 않습니다</string>
+    <string name="upd_size">받은 파일이 릴리스의 파일과 다릅니다</string>
     <string name="lab_refresh">원격 화면을 최고 주사율로</string>
     <string name="lab_refresh_desc">원격 화면을 이 폰의 가장 높은 주사율(예: 120Hz)로 보여 달라고 해서 커서 · 스크롤이 더 부드럽습니다. 이 앱 창에만 적용, 배터리를 조금 더 씁니다.</string>
     <string name="lab_wifi">조작 중 Wi-Fi 저지연 모드</string>

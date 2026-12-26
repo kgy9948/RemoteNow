@@ -26,7 +26,7 @@ object Updater {
     private const val DAY = 24L * 60 * 60 * 1000
     private const val UA = "FarHand-Android-Updater"
 
-    class Release(val version: String, val notes: String, val asset: String, val size: Long)
+    class Release(val version: String, val notes: String, val asset: String, val size: Long, val sha: String = "")
 
     private fun sp(c: Context) = c.getSharedPreferences("update", Context.MODE_PRIVATE)
     fun auto(c: Context) = sp(c).getBoolean("auto", true)
@@ -60,7 +60,7 @@ object Updater {
             val assets = o.optJSONArray("assets") ?: continue
             val pick = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name").matches(Regex("FarHand-[\\d.]+\\.apk")) } ?: continue
             if (best != null && !newer(ver, best.version)) continue
-            best = Release(ver, o.optString("body"), pick.optString("browser_download_url"), pick.optLong("size"))
+            best = Release(ver, o.optString("body"), pick.optString("browser_download_url"), pick.optLong("size"), pick.optString("digest").removePrefix("sha256:").lowercase().takeIf { it.length == 64 }.orEmpty())
         }
         return best
     }
@@ -155,6 +155,10 @@ object Updater {
                 }
                 val expect = if (r.size > 0) r.size else total
                 if (expect > 0 && out.length() != expect) throw Exception(a.getString(R.string.upd_size))
+                if (r.sha.isNotEmpty()) {
+                    val md = java.security.MessageDigest.getInstance("SHA-256"); out.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n <= 0) break; md.update(b, 0, n) } }
+                    if (md.digest().joinToString("") { "%02x".format(it) } != r.sha) { out.delete(); throw Exception(a.getString(R.string.upd_size)) }
+                }
             } catch (e: Exception) { err = e.message ?: e.toString() }
             a.runOnUiThread {
                 try { dlg.dismiss() } catch (_: Exception) { }

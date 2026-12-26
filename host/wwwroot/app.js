@@ -41,6 +41,7 @@ const EN = {
   '자동 화질':'Auto quality','화면이 밀리거나 응답이 느리면 화질을 낮추고, 안정되면 다시 올립니다.':'Lowers the quality when the screen lags or the connection is slow, and raises it again once stable.',
   'PC 클립보드 자동으로 받기':'Receive the PC clipboard automatically','PC 에서 글을 복사하면 이 기기 클립보드에도 자동으로 복사합니다.':'Text you copy on the PC is copied to this device\'s clipboard too.',
   'PC 클립보드를 받았습니다':'Got the PC clipboard',
+  '연결을 끝냈습니다.':'Disconnected.','PC 와 연결이 끊겨 있어 보내지 못했습니다':'Not sent: the PC is not connected right now','보기 전용에서는 입력할 수 없습니다':'Typing is off in view only','밖에서 P2P 로 연결했을 때는 파일을 주고받을 수 없습니다. 같은 Wi-Fi 나 Tailscale 로 연결해 주세요.':'Files cannot be sent over P2P from outside. Connect over the same Wi-Fi or Tailscale.',
   'PC 에서 연결을 끊었습니다.':'The PC ended the connection.','다시 연결':'Connect again',
   'P2P 연결 중…':'Connecting P2P…','포트포워딩 없이 인터넷 너머의 PC 에 연결합니다.':'Connect to a PC across the internet without port forwarding.','P2P 연결 코드 (또는 링크)':'P2P connection code (or link)','코드는 PC 의 FarHand › 설정 › P2P 직접 연결 에 있습니다.':'The code is in FarHand on the PC › Settings › P2P direct connection.','코드가 올바르지 않습니다.':'That code is not valid.',
   'P2P 직접 연결을 켜 두면 밖에서도 연결됩니다':'Turn on P2P direct connection to connect from outside too','PC 가 답하지 않습니다 (PC 가 꺼져 있거나 P2P 가 꺼져 있음)':'The PC did not answer (it is off or P2P is off)','P2P 로 연결하지 못했습니다 (두 쪽 모두 엄격한 NAT 일 수 있음)':'Could not connect P2P (both sides may be behind strict NAT)','P2P 연결 시간 초과':'P2P connection timed out',
@@ -257,9 +258,10 @@ let ctl = null, vid = null, aud = null, info = null, desk = { name: 'Default', s
 
 function open(kind, extra, onMsg, onClose, onReady) {
   const ws = P2P ? new DcSocket('ws') : new WebSocket(wsUrl());
-  ws.binaryType = 'arraybuffer';
+  ws.binaryType = 'arraybuffer'; ws.since = performance.now();
   ws.onopen = () => ws.send(JSON.stringify(Object.assign({ token, kind }, again ? { again } : {}, extra || {})));
   ws.onmessage = e => {
+    if (ws === ctl) unheard = 0;
     if (typeof e.data === 'string') {
       const m = JSON.parse(e.data);
       if (m.t === 'auth' && !m.ok) { ws.authFailed = true; return; }
@@ -277,13 +279,31 @@ function start() {
   if (!('VideoDecoder' in window)) { show('unsupported'); return; }
   show('view');
   closing = false;
-  overlay(T('연결 중…'));
+  overlay(T('연결 중…')); fails = 0;
   connectControl();
   connectVideo();
   applyMode();
   layout();
 }
 
+let unheard = 0, fails = 0, soundOn = false;   // 답 없는 신호 수 · 이어서 실패한 횟수
+function lost(ws) {
+  if (closing) return;
+  hook('lost'); keysUp(true); unheard = 0;
+  if (ws.kicked) { ended(T('PC 에서 연결을 끊었습니다.')); return; }
+  if (ws.authFailed) { localStorage.removeItem(TK); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
+  overlay(T('다시 연결 중…'));
+  // 앱: 이 주소로 계속 닿지 않으면 (집 밖으로 나감) 저장해 둔 P2P 로 바꿔 열게 함
+  if (++fails % 4 === 0 && !P2P) try { if (window.RNAndroid && RNAndroid.reopen) RNAndroid.reopen(); } catch { }
+  setTimeout(() => !closing && connectControl(), 1200);
+}
+/** 닫힘 신호가 오지 않는 끊김 (PC 가 절전 · Wi-Fi 가 사라짐): 기다리지 않고 버리고 새로 */
+function drop(ws) { if (!ws) return; ws.onclose = ws.onmessage = ws.onopen = null; try { ws.close(); } catch { } }
+setInterval(() => {
+  if (closing || !ctl) return;
+  if (ctl.readyState === 1 && unheard >= 4) { const c = ctl, v = vid; ctl = null; drop(c); lost(c); if (v) { vid = null; drop(v); connectVideo(); } if (aud) aud.gone(); }
+  else if (ctl.readyState === 0 && performance.now() - ctl.since > 7000) { const c = ctl; ctl = null; drop(c); lost(c); }
+}, 1000);
 function connectControl() {
   ctl = open('input', null, m => {
     if (m.t === 'pong') { stat.rtt = Math.round(performance.now() - m.c); hook('rtt', stat.rtt); }
@@ -293,14 +313,7 @@ function connectControl() {
     else if (m.t === 'clip') { $('clipText').value = m.text; $('clip').hidden = false; }
     else if (m.t === 'files') showFiles(m);
     else hook('ctl', m);
-  }, ws => {
-    if (closing) return;
-    hook('lost');
-    if (ws.kicked) { ended(T('PC 에서 연결을 끊었습니다.')); return; }
-    if (ws.authFailed) { localStorage.removeItem(TK); token = ''; nativeSet(''); teardown(); startPair(T('페어링이 지워졌거나 만료되었습니다. 다시 PIN 을 넣으세요.')); return; }
-    overlay(T('다시 연결 중…'));
-    setTimeout(() => !closing && connectControl(), 1200);
-  });
+  }, lost, () => { fails = 0; unheard = 0; if (soundOn && !aud) sound(); });
 }
 /** 끊긴 채로 멈춤: 까닭과 '다시 연결' 단추만 */
 function ended(text) {
@@ -314,8 +327,10 @@ async function begin() {
 }
 // 보기 전용: 마우스 · 키보드 · 터치는 보내지 않는다 (화면 · 클립보드 · 파일 · 전원 메뉴는 그대로)
 const INPUT_T = new Set(['a', 'm', 'b', 's', 'k', 'kd', 'ku', 'txt', 'touch']);
-const send = o => { if (S.viewOnly && INPUT_T.has(o.t)) return; if (ctl && ctl.readyState === 1) { ctl.send(JSON.stringify(o)); if (X.sent) hook('sent', o); } };
-setInterval(() => send({ t: 'ping', c: performance.now() }), 2000);
+/** 보냈으면 true. 끊겨 있을 때 보낸 척하면 안 되는 곳은 sure 로 */
+const send = o => { if (S.viewOnly && INPUT_T.has(o.t)) return false; if (!ctl || ctl.readyState !== 1) return false; ctl.send(JSON.stringify(o)); if (X.sent) hook('sent', o); return true; };
+const sure = o => { if (send(o)) return true; toast(T(S.viewOnly && INPUT_T.has(o.t) ? '보기 전용에서는 입력할 수 없습니다' : 'PC 와 연결이 끊겨 있어 보내지 못했습니다'), 2500); return false; };
+setInterval(() => { if (send({ t: 'ping', c: performance.now() })) unheard++; }, 2000);
 
 // ── 화면 (WebCodecs) ──
 const canvas = $('screen');
@@ -472,6 +487,9 @@ function dot(cls, x, y) { const d = document.createElement('div'); d.className =
 // 붙는(sticky) 수정 키: 특수 키 패널에서 Ctrl 등을 누르고 다음 키에 함께
 const mods = new Set();
 function withMods(keys) { if (!mods.size) return keys; const k = [...mods].join('+') + '+' + keys; clearMods(); return k; }
+/** 붙는 키와 함께 누를 것: 폰 키보드가 준 글자 → 키. 한글 자판이어도 그 자리의 영문 키로 (Ctrl + ㅊ = Ctrl + C) */
+const JAMO = Object.fromEntries([...'ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ'].map((c, i) => [c, 'qwertyuiopasdfghjklzxcvbnm'[i]]));
+function modKey(text) { const c = [...text].pop(); if (!c) return false; const k = JAMO[c] || c.toLowerCase(); if (!/^[a-z0-9;=,\-./`[\\\]']$/.test(k)) return false; combo(k); return true; }
 function clearMods() { mods.clear(); for (const b of document.querySelectorAll('[data-mod]')) b.classList.remove('on'); }
 
 const pad = $('touch');
@@ -740,7 +758,9 @@ const SENT = '\u200b\u200b';
 const resetKbd = () => { kbd.value = SENT; try { kbd.setSelectionRange(SENT.length, SENT.length); } catch { } };
 $('kbBtn').onclick = () => { if (document.activeElement === kbd) { kbd.blur(); } else { resetKbd(); kbd.focus({ preventScroll: true }); } };
 kbd.addEventListener('compositionstart', () => composing = true);
-kbd.addEventListener('compositionend', e => { composing = false; if (e.data) send({ t: 'txt', text: e.data.replace(/\u200b/g, '') }); resetKbd(); });
+let taken = false;   // 조합 중인 글자를 이미 Ctrl 등과 함께 보냄
+kbd.addEventListener('compositionupdate', e => { const t = (e.data || '').replace(/\u200b/g, ''); if (mods.size && t && !taken && modKey(t)) { taken = true; setTimeout(() => { kbd.blur(); resetKbd(); kbd.focus({ preventScroll: true }); }); } });
+kbd.addEventListener('compositionend', e => { composing = false; const t = (e.data || '').replace(/\u200b/g, ''); if (t && !taken) send({ t: 'txt', text: t }); taken = false; resetKbd(); });
 kbd.addEventListener('beforeinput', e => {
   if (e.inputType === 'deleteContentBackward' && !composing) { e.preventDefault(); combo('backspace'); }
   else if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !composing) { e.preventDefault(); combo('enter'); }
@@ -748,7 +768,7 @@ kbd.addEventListener('beforeinput', e => {
 kbd.addEventListener('input', e => {
   if (composing || e.isComposing) return;
   const v = kbd.value.replace(/\u200b/g, '');
-  if (v) { if (mods.size && v.length === 1) combo(v.toLowerCase()); else send({ t: 'txt', text: v }); }
+  if (v) { if (!(mods.size && v.length === 1 && modKey(v))) send({ t: 'txt', text: v }); }
   else if (kbd.value.length < SENT.length && !composing) combo('backspace');   // 일부 키보드는 beforeinput 없이 지움
   resetKbd();
 });
@@ -769,6 +789,12 @@ addEventListener('keyup', e => {
   e.preventDefault(); down.delete(vk); send({ t: 'ku', vk });
 });
 addEventListener('blur', () => { for (const vk of down) send({ t: 'ku', vk }); down.clear(); });
+let napping = false;   // 화면이 가려진 동안은 그림을 받지 않음 (데이터 · 배터리)
+document.addEventListener('visibilitychange', () => {
+  if (closing) return;
+  if (document.hidden) { keysUp(); if (vid) { napping = true; window.RN.pauseVideo(); } hook('hide'); }
+  else { unheard = 0; if (napping) { napping = false; connectVideo(); } else if (vid && vid.readyState > 1) connectVideo(); hook('show'); }
+});
 
 // ── 앱 키보드: 폰 키보드 대신 화면 아래에 반투명 키보드 (불투명도 · 크기 조절). 키를 PC 키보드처럼 누르고 떼므로 PC 의 한/영 · IME 가 그대로 동작 ──
 const OKB = [
@@ -818,6 +844,11 @@ okbBuild();
 function applyKb() { const k = $('okb'); k.style.opacity = S.kbOpacity; k.style.setProperty('--kbs', S.kbScale); }
 $('okbBtn').onclick = () => { const k = $('okb'); k.hidden = !k.hidden; $('okbBtn').classList.toggle('on', !k.hidden); if (!k.hidden) { kbd.blur(); applyKb(); } else for (const vk of [...okbMods.keys()]) okbRelease(vk); };
 $('okbClose').onclick = () => $('okbBtn').onclick();
+/** 눌러 둔 키를 모두 뗌: 앱이 뒤로 가거나(PC 에 Ctrl 이 눌린 채로 남지 않게) 연결이 끊겼을 때(PC 는 이미 뗐음: 표시만) */
+function keysUp(gone) {
+  if (!gone) { const held = [...down, ...okbMods.keys()]; for (const vk of held) send({ t: 'ku', vk }); if (held.length || gesture) send({ t: 'release' }); }
+  down.clear(); for (const m of okbMods.values()) m.btn.classList.remove('on', 'lock'); okbMods.clear(); dragLock = false; if (gesture) gesture.dragging = false;
+}
 
 // ── 메뉴 옮기기: 손잡이를 끌어서 원하는 곳에 (위치는 기기에 저장) ──
 const bar = $('bar');
@@ -896,7 +927,7 @@ $('quitBtn').onclick = () => {
   teardown();
   if (CLIENT === 'win' && window.chrome && chrome.webview) chrome.webview.postMessage('close');
   else if (window.RNAndroid) RNAndroid.close();
-  else { show('pair'); startPair(''); }
+  else ended(T('연결을 끝냈습니다.'));   // 페어링은 남아 있으므로 PIN 을 다시 묻지 않음
 };
 $('qSel').value = S.q;
 $('qSel').onchange = () => { S.q = $('qSel').value; autoQ = ''; save(); connectVideo(); };
@@ -905,7 +936,7 @@ function fillMonitors() {
   sel.innerHTML = info.monitors.map(m => `<option value="${m.i}">🖥 ${m.name} · ${m.w}×${m.h}${m.primary ? ' ★' : ''}</option>`).join('');
   sel.value = info.mon; sel.hidden = info.monitors.length < 2;
 }
-$('monSel').onchange = () => { S.mon = +$('monSel').value; save(); view.s = 1; connectVideo(); };
+$('monSel').onchange = () => { S.mon = +$('monSel').value; save(); view.s = 1; view.x = view.y = 0; connectVideo(); };
 
 // 설정
 const bindOpt = (id, key, conv = v => v) => { const el = $(id); if (el.type === 'checkbox') { el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; save(); applyMode(); }; } else { el.value = S[key]; el.onchange = () => { S[key] = conv(el.value); save(); applyMode(); }; } };
@@ -917,32 +948,38 @@ $('forgetBtn').onclick = async () => { if (await ask(T('이 기기의 페어링�
 
 // 소리
 let actx = null, anode = null;
-$('audioBtn').onclick = async () => {
-  if (aud) { aud.onclose = null; aud.close(); aud = null; if (actx) { actx.close(); actx = null; } $('audioBtn').classList.remove('on'); toast(T('소리 끔')); return; }
+function soundOff() { if (aud) { const a = aud; aud = null; drop(a); } if (actx) { actx.close(); actx = null; } anode = null; }
+$('audioBtn').onclick = () => { soundOn = !soundOn; $('audioBtn').classList.toggle('on', soundOn); if (soundOn) sound(); else soundOff(); toast(T(soundOn ? '소리 켬' : '소리 끔')); };
+/** 소리 받기 시작. 끊기면 조작 연결이 다시 붙을 때 · 또는 1.5초 뒤 저절로 다시 */
+function sound() {
+  soundOff();
   const src = `class P extends AudioWorkletProcessor{constructor(){super();this.q=[];this.o=0;this.n=0;this.port.onmessage=e=>{this.q.push(e.data);this.n+=e.data.length/2;while(this.n>sampleRate*0.25){const d=this.q.shift();this.n-=d.length/2;this.o=0;}}}
 process(i,out){const L=out[0][0],R=out[0][1];for(let k=0;k<L.length;k++){if(!this.q.length){L[k]=R[k]=0;continue;}const d=this.q[0];L[k]=d[this.o]/32768;R[k]=d[this.o+1]/32768;this.o+=2;this.n-=1;if(this.o>=d.length){this.q.shift();this.o=0;}}return true;}}registerProcessor('p',P);`;
-  aud = open('audio', null, async (m, bin) => {
+  const gone = () => { if (aud !== me) return; soundOff(); setTimeout(() => soundOn && !aud && !closing && ctl && ctl.readyState === 1 && sound(), 1500); };
+  const me = aud = open('audio', null, async (m, bin) => {
+    if (aud !== me) return;
     if (m && m.t === 'audio') {
-      actx = new AudioContext({ sampleRate: m.rate, latencyHint: 'interactive' });
-      await actx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-      anode = new AudioWorkletNode(actx, 'p', { outputChannelCount: [2] }); anode.connect(actx.destination);
+      const x = actx = new AudioContext({ sampleRate: m.rate, latencyHint: 'interactive' });
+      await x.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); if (actx !== x) return;
+      anode = new AudioWorkletNode(x, 'p', { outputChannelCount: [2] }); anode.connect(x.destination);
     } else if (bin && anode) anode.port.postMessage(new Int16Array(bin));
-  }, () => { aud = null; $('audioBtn').classList.remove('on'); });
-  $('audioBtn').classList.add('on'); toast(T('소리 켬'));
-};
+  }, gone);
+  me.gone = gone;
+}
 
 // 클립보드
 $('clipBtn').onclick = async () => {
   const p = $('clip'); p.hidden = !p.hidden;
   if (!p.hidden && navigator.clipboard && navigator.clipboard.readText) { try { const t = await navigator.clipboard.readText(); if (t) $('clipText').value = t; } catch { } }
 };
-$('clipSend').onclick = () => { send({ t: 'clip.set', text: $('clipText').value }); toast(T('PC 클립보드로 보냈습니다')); };
-$('clipGet').onclick = () => send({ t: 'clip.get' });
-$('clipType').onclick = () => { send({ t: 'txt', text: $('clipText').value }); $('clip').hidden = true; };
+$('clipSend').onclick = () => { if (sure({ t: 'clip.set', text: $('clipText').value })) toast(T('PC 클립보드로 보냈습니다')); };
+$('clipGet').onclick = () => sure({ t: 'clip.get' });
+$('clipType').onclick = () => { if (sure({ t: 'txt', text: $('clipText').value })) $('clip').hidden = true; };
 $('clipClose').onclick = () => $('clip').hidden = true;
 
 // 파일 보내기 (PC 의 다운로드\RemoteNow)
-$('fileBtn').onclick = () => $('fileIn').click();
+const noFiles = () => { if (P2P) toast(T('밖에서 P2P 로 연결했을 때는 파일을 주고받을 수 없습니다. 같은 Wi-Fi 나 Tailscale 로 연결해 주세요.'), 4500); return !!P2P; };
+$('fileBtn').onclick = () => { if (!noFiles()) $('fileIn').click(); };
 $('fileIn').onchange = async () => {
   for (const f of $('fileIn').files) {
     await new Promise(res => {
@@ -988,7 +1025,7 @@ function savePic(canvas) {
 // ── PC 에서 파일 받기: PC 에서 복사(Ctrl+C)한 파일 목록 → 하나씩 받기 ──
 const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
 let filesAsked = 0;
-$('getFileBtn').onclick = () => { const p = $('files'); p.hidden = !p.hidden; $('getFileBtn').classList.toggle('on', !p.hidden); if (!p.hidden) $('filesRefresh').onclick(); };
+$('getFileBtn').onclick = () => { if (noFiles()) return; const p = $('files'); p.hidden = !p.hidden; $('getFileBtn').classList.toggle('on', !p.hidden); if (!p.hidden) $('filesRefresh').onclick(); };
 $('filesClose').onclick = () => $('getFileBtn').onclick();
 $('filesRefresh').onclick = () => {
   $('fileList').textContent = '…'; filesAsked = performance.now(); send({ t: 'files.get' });
@@ -1023,7 +1060,7 @@ $('powerClose').onclick = () => $('powerBtn').onclick();
 for (const b of document.querySelectorAll('[data-power]')) b.onclick = async () => {
   const a = b.dataset.power;
   if (!await ask(T(POWER_Q[a]))) return;
-  send({ t: 'power', a }); toast(T('보냄: ' + POWER_N[a]), 2500);
+  if (!sure({ t: 'power', a })) return; toast(T('보냄: ' + POWER_N[a]), 2500);
   $('power').hidden = true; $('powerBtn').classList.remove('on');
 };
 
@@ -1041,19 +1078,28 @@ bindLab('labClip', 'lab.clipSync', on => send({ t: 'clip.watch', on }));
 // 안드로이드 앱의 실험실 '볼륨 키로 클릭': 볼륨 올림 = 왼쪽, 내림 = 오른쪽 버튼 (누르고 있으면 끌기)
 window.rnLab = { volKey(b, isDown) { btn(b === 'right' ? 'right' : 'left', isDown ? 'down' : 'up'); if (isDown) vibrate(8); } };
 
+/** 폰의 뒤로 버튼: 열려 있는 것을 하나 닫았으면 true (앱은 그때 화면을 나가지 않음) */
+window.rnBack = () => {
+  if (!$('ask').hidden) { $('askNo').click(); return true; }
+  if (hook('back')) return true;
+  const p = [...document.querySelectorAll('#view .panel')].find(e => !e.hidden);
+  if (p) { p.hidden = true; for (const id of ['keysBtn', 'getFileBtn', 'powerBtn']) $(id).classList.remove('on'); return true; }
+  if (!$('okb').hidden) { $('okbBtn').onclick(); return true; }
+  if (!$('view').hidden && !$('bar').classList.contains('collapsed')) { $('handle').onclick(); return true; }
+  return false;
+};
+
 function teardown() {
-  closing = true;
-  for (const w of [ctl, vid, aud]) if (w) { w.onclose = null; try { w.close(); } catch { } }
-  ctl = vid = aud = null; hook('end');
-  if (actx) { actx.close(); actx = null; }
+  closing = true; keysUp(true); napping = false;
+  for (const w of [ctl, vid]) drop(w);
+  ctl = vid = null; soundOff(); hook('end');
   try { if (dec && dec.state !== 'closed') dec.close(); } catch { }
   dec = null; air(false);
 }
-window.RN = { hooks: X, $, T, S, save, toast, ask, send, open, combo, click, btn, moveAbs, scroll, vibrate, norm, zoomAt, layout, view, canvas, stat, aq, pad, clearMods, placeBar, connectVideo, applyMode, nalTypes, overlay, savePic, P2P, TK, CLIENT, EN, LANG,
+window.RN = { hooks: X, $, T, S, save, toast, ask, send, sure, open, combo, click, btn, moveAbs, scroll, vibrate, norm, zoomAt, layout, view, canvas, stat, aq, pad, clearMods, placeBar, connectVideo, applyMode, nalTypes, overlay, savePic, P2P, TK, CLIENT, EN, LANG,
   get rect() { return rect; }, get info() { return info; }, get desk() { return desk; }, get features() { return features; }, get online() { return !!ctl && ctl.readyState === 1; }, get closing() { return closing; }, get autoQ() { return autoQ; },
   /** 지켜보는 동안 화면 받기를 멈춤 (데이터 · 배터리) */
   pauseVideo() { if (vid) { vid.onclose = null; try { vid.close(); } catch { } vid = null; } } };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && vid && vid.readyState > 1 && !closing) connectVideo(); });
 
 // 시작: 이 주소에 토큰이 없으면 앱이 같은 PC(지문)로 받아 둔 토큰을 씀
 (async () => {

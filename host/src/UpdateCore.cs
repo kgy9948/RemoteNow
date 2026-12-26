@@ -42,6 +42,8 @@ namespace NamuLabs
     public sealed class UpdateRelease
     {
         public Version Ver; public string Notes = "", FileUrl, FileName, Error; public long Size;
+        /// <summary>파일의 SHA-256 (소문자 16진, 릴리스에 없으면 null)</summary>
+        public string Sha;
         public string VerText => Ver?.ToString(3) ?? "";
     }
 
@@ -62,13 +64,13 @@ namespace NamuLabs
             {
                 using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(20));
                 if (Http.DefaultRequestHeaders.UserAgent.Count == 0) Http.DefaultRequestHeaders.UserAgent.ParseAdd("NAMU.LABS-" + i.App + "/" + i.Version);
-                var j = await SiteReleases.Latest(Http, i.App)   // 사이트 releases.json 먼저 (GitHub 한도에 덜 걸림)
+                var j = await SiteReleases.Latest(Http, i.App).WaitAsync(TimeSpan.FromSeconds(12)).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null)   // 사이트 releases.json 먼저 (GitHub 한도에 덜 걸림)
                         ?? JsonNode.Parse(await Http.GetStringAsync("https://api.github.com/repos/kgy9948/" + i.App + "/releases/latest", ct.Token));
                 r.Ver = Parse((string)j?["tag_name"]); r.Notes = (string)j?["body"] ?? "";
                 var ok = i.Asset ?? (n => n.StartsWith(i.App + "-", StringComparison.OrdinalIgnoreCase) && n.EndsWith(i.Portable ? "-Portable.zip" : "-Setup.exe", StringComparison.OrdinalIgnoreCase));
                 if (j?["assets"] is JsonArray a)
                     foreach (var x in a)
-                        if ((string)x?["name"] is { } n && ok(n)) { r.FileName = n; r.FileUrl = (string)x["browser_download_url"]; r.Size = (long?)x["size"] ?? 0; break; }
+                        if ((string)x?["name"] is { } n && ok(n)) { r.FileName = n; r.FileUrl = (string)x["browser_download_url"]; r.Size = (long?)x["size"] ?? 0; r.Sha = Digest((string)x["digest"]); break; }
                 if (r.Ver == null) r.Error = i.English ? "Could not read the latest version" : "최신 버전 번호를 읽지 못했습니다";
             }
             catch (OperationCanceledException) { r.Error = i.English ? "The server did not answer in time" : "서버가 제때 답하지 않았습니다"; }
@@ -76,11 +78,30 @@ namespace NamuLabs
             return r;
         }
 
-        public static async Task<string> Download(UpdateInfo i, UpdateRelease r, IProgress<double> progress, CancellationToken ct)
+        public static string Digest(string s) { var m = Regex.Match(s ?? "", "^sha256:([0-9a-fA-F]{64})$"); return m.Success ? m.Groups[1].Value.ToLowerInvariant() : null; }
+        /// <summary>받은 파일이 릴리스의 것과 같은지 (크기 · SHA-256). 다르면 까닭</summary>
+        public static string Wrong(UpdateInfo i, UpdateRelease r, string path)
+        {
+            var f = new FileInfo(path); if (!f.Exists) return i.English ? "The file is missing" : "파일이 없습니다";
+            if (r.Size > 0 && f.Length != r.Size) return i.English ? "The download is incomplete" : "받은 크기가 맞지 않습니다 (" + f.Length + " / " + r.Size + ")";
+            if (r.Sha == null) return null;
+            using var s = File.OpenRead(path);
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s)).ToLowerInvariant() == r.Sha ? null : i.English ? "The downloaded file is not the one that was released. It was deleted." : "받은 파일이 릴리스의 파일과 다릅니다. 지웠습니다.";
+        }
+        /// <summary>이만큼 아무것도 오지 않으면 받기를 멈춤 (초)</summary>
+        public static int StallSeconds = 30;
+
+        public static async Task<string> Download(UpdateInfo i, UpdateRelease r, IProgress<double> progress, CancellationToken cancel)
+        {
+            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(cancel); quiet.CancelAfter(TimeSpan.FromSeconds(StallSeconds)); var ct = quiet.Token;
+            try { return await Download0(i, r, progress, ct, () => quiet.CancelAfter(TimeSpan.FromSeconds(StallSeconds))); }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new IOException(i.English ? "Nothing arrived for " + StallSeconds + " seconds, so the download was stopped. Check your internet connection and try again." : StallSeconds + "초 동안 아무것도 오지 않아 받기를 멈췄습니다. 인터넷 연결을 확인하고 다시 해 보세요."); }
+        }
+        static async Task<string> Download0(UpdateInfo i, UpdateRelease r, IProgress<double> progress, CancellationToken ct, Action alive)
         {
             string dir = Path.Combine(Path.GetTempPath(), "NAMU.LABS", "update"); Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, r.VerText + "-" + Path.GetFileName(r.FileName)), part = path + ".part";
-            if (r.Size > 0 && File.Exists(path) && new FileInfo(path).Length == r.Size) { progress?.Report(1); return path; }
+            if (r.Size > 0 && File.Exists(path) && Wrong(i, r, path) == null) { progress?.Report(1); return path; }
             using (var resp = await Http.GetAsync(r.FileUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 resp.EnsureSuccessStatusCode();
@@ -91,29 +112,52 @@ namespace NamuLabs
                     var buf = new byte[1 << 16]; int n;
                     while ((n = await src.ReadAsync(buf, ct)) > 0)
                     {
-                        await dst.WriteAsync(buf.AsMemory(0, n), ct); done += n;
+                        alive(); await dst.WriteAsync(buf.AsMemory(0, n), ct); done += n;
                         if (total > 0 && (int)(done * 100 / total) is var p && p != last) { last = p; progress?.Report(done / (double)total); }
                     }
                 }
                 if (total > 0 && done != total) throw new IOException(i.English ? "The download is incomplete" : "받은 크기가 맞지 않습니다 (" + done + " / " + total + ")");
             }
+            if (Wrong(i, r, part) is { } bad) { try { File.Delete(part); } catch { } throw new IOException(bad); }
             File.Move(part, path, true);
             return path;
         }
 
         static bool ForAll(string exe) => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Any(f => exe.StartsWith(Environment.GetFolderPath(f) + "\\", StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>설치를 시작 (뒤이어 앱을 끝낼 것). 권한 요청을 취소하면 OperationCanceledException</summary>
-        public static void Install(UpdateInfo i, string file)
+        /// <summary>모든 사용자용으로 설치되어 있는지: 설치할 때 옆에 적어 둔 uninstall.dat 의 scope (폴더를 직접 골랐으면 Program Files 가 아닐 수 있음). 없으면 폴더로 짐작</summary>
+        public static bool AllUsers(string exe)
         {
-            if (i.Apply != null) { i.Apply(file); return; }
+            try { var m = Regex.Match(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe), "uninstall.dat")), @"(?m)^\s*scope\s*=\s*(\w+)"); if (m.Success) return m.Groups[1].Value.Equals("all", StringComparison.OrdinalIgnoreCase); } catch { }
+            return ForAll(exe);
+        }
+        /// <summary>설치 프로그램에게: 지금 쓰는 범위 · 지금 쓰는 폴더 그대로. 폴더를 말하지 않으면 사용자 폴더에 하나 더 깔리고 쓰던 것은 옛 버전으로 남는다</summary>
+        public static string InstallArgs(string exe, bool relaunch) => "/S " + (AllUsers(exe) ? "/allusers" : "/me") + " \"/D=" + Path.GetDirectoryName(exe).TrimEnd('\\') + "\"" + (relaunch ? " /run" : "");
+
+        /// <summary>설치를 시작 (뒤이어 앱을 끝낼 것). 권한 요청을 취소하면 OperationCanceledException</summary>
+        /// <returns>도는 설치 프로그램 (포터블은 null). 설치 프로그램이 파일을 바꾸기 직전에 이 앱을 끄므로, 그때까지 앱은 켜 둔 채로 기다린다:
+        /// 먼저 끝내 버리면 설치가 거절되거나 멈췄을 때 아무것도 켜져 있지 않아 멀리서 다시 들어올 수 없다</returns>
+        public static Process Install(UpdateInfo i, string file)
+        {
+            if (i.Apply != null) { i.Apply(file); return null; }
             string exe = Path.GetFullPath(Environment.ProcessPath ?? Application.ExecutablePath);
-            if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { SwapPortable(file, exe, i.Relaunch); return; }
-            bool all = ForAll(exe);
-            var psi = new ProcessStartInfo(file, "/S" + (all ? " /allusers" : " /me") + (i.Relaunch ? " /run" : "")) { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() };
+            if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { SwapPortable(file, exe, i.Relaunch); return null; }
+            bool all = AllUsers(exe);
+            var psi = new ProcessStartInfo(file, InstallArgs(exe, i.Relaunch)) { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() };
             if (all && !Environment.IsPrivilegedProcess) psi.Verb = "runas";
-            try { Process.Start(psi); }
+            try { return Process.Start(psi); }
             catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new OperationCanceledException(); }
+        }
+
+        /// <summary>설치 프로그램이 끝날 때까지. 잘되면 null, 아니면 까닭 (앱은 그대로 켜져 있음)</summary>
+        public static async Task<string> Finish(UpdateInfo i, Process p)
+        {
+            using (p)
+            {
+                await p.WaitForExitAsync(); int code = p.ExitCode; if (code == 0) return null;
+                if (code == 1223) throw new OperationCanceledException();
+                return code == 112 ? (i.English ? "There is not enough space on the disk." : "디스크에 자리가 모자랍니다.") : code == 5 ? (i.English ? "The app folder can't be written to." : "앱 폴더에 쓸 수 없습니다.") : (i.English ? "The installer stopped (code " : "설치 프로그램이 멈췄습니다 (코드 ") + code + ")";
+            }
         }
 
         /// <summary>포터블: 쓰는 중인 파일도 이름은 바꿀 수 있으므로 옛 파일을 .old 로 밀어내고 새 파일을 넣는다. 도중에 실패하면 모두 되돌림</summary>
@@ -274,7 +318,8 @@ namespace NamuLabs
                 if (Blocked()) { Reset(false); return; }
                 _working = false; _close.Enabled = false; _status.Text = _i.Relaunch ? Tx(_i.App + " 새 버전을 설치하는 중… 끝나면 다시 열립니다.", "Installing " + _i.App + "… it will reopen when done.")
                     : Tx(_i.App + " 새 버전을 설치하는 중… 끝나도 다시 켜지지 않습니다.", "Installing " + _i.App + "… it will stay closed when done.");
-                await Task.Run(() => UpdateCore.Install(_i, f));
+                var setup = await Task.Run(() => UpdateCore.Install(_i, f));
+                if (setup != null && await UpdateCore.Finish(_i, setup) is { } why) { if (IsDisposed) return; _status.Text = Tx("업데이트하지 못했습니다: ", "Update failed: ") + why; Reset(true); return; }
                 _i.Quit();
             }
             catch (OperationCanceledException) { if (!IsDisposed && !_cts.IsCancellationRequested) { _status.Text = Tx("관리자 권한 요청을 취소해 업데이트하지 않았습니다. 지금 버전을 그대로 씁니다.", "Not updated because the administrator prompt was cancelled. You still have the current version."); Reset(true); } }

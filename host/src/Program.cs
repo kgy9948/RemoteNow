@@ -120,6 +120,9 @@ public static class Program
             try { Process.GetProcessById(pid).WaitForExit(15000); } catch { }
 
         ApplicationConfiguration.Initialize();
+        // 단추 하나의 오류로 '처리되지 않은 예외' 창이 뜨거나 원격 접속까지 꺼지지 않게: 적어 두고 계속
+        Application.ThreadException += (s, e) => Log.Write("창 오류: " + e.Exception);
+        TaskScheduler.UnobservedTaskException += (s, e) => e.SetObserved();
         int shot = Array.IndexOf(args, "--shot");
         if (shot >= 0 && shot + 1 < args.Length) return Shot.Run(args[shot + 1], shot + 2 < args.Length ? args[shot + 2] : "ko");
         string connect = null;
@@ -131,11 +134,18 @@ public static class Program
         if (cfg0.RunMode == "admin" && !Native.IsAdmin && !args.Contains("--no-elevate") && !ServiceSetup.Running
             && Startup.TaskExists && Startup.TaskPointsHere())
         {
+            // 이미 관리자 권한으로 켜져 있으면 그 창을 보여 줌 (작업은 하나만 도므로 다시 실행해도 아무 일이 없다)
+            if (!args.Contains("--tray") && !args.Contains("--wait-pid") && ShowSignal.Send()) return 0;
             if (!args.Contains("--tray")) ShowOnce.Mark();
             if (Startup.RunTask()) return 0;
         }
 
-        var mutex = new Mutex(true, FakeWindows.Own("Local\\RemoteNow.UI"), out bool first);
+        // 관리자 권한으로 켜진 창의 뮤텍스는 일반 권한에서 열 수 없음 → 이미 켜져 있는 것
+        Mutex mutex = null; bool first = false;
+        for (int i = 0; i < 25; i++)
+            try { mutex = new Mutex(true, FakeWindows.Own("Local\\RemoteNow.UI"), out first); break; }
+            catch (UnauthorizedAccessException) { if (!args.Contains("--wait-pid")) break; Thread.Sleep(200); }
+        if (mutex == null) { ShowSignal.Send(); return 0; }
         if (!first)
         {
             bool got = false;
@@ -143,7 +153,7 @@ public static class Program
                 try { got = mutex.WaitOne(5000); } catch (AbandonedMutexException) { got = true; }
             if (!got)
             {
-                try { using var ev = EventWaitHandle.OpenExisting(FakeWindows.Own("Local\\RemoteNow.Show")); ev.Set(); } catch { }
+                ShowSignal.Send();
                 return 0;
             }
         }
@@ -172,6 +182,24 @@ public static class Program
         GC.KeepAlive(mutex);
         return 0;
     }
+}
+
+/// <summary>두 번째로 켰을 때 먼저 켜진 창을 보이게 하는 신호. 창이 관리자 권한이어도 같은 사용자가 보낼 수 있게 권한을 준다</summary>
+public static class ShowSignal
+{
+    static string Name => FakeWindows.Own("Local\\RemoteNow.Show");
+    public static EventWaitHandle Create()
+    {
+        try
+        {
+            var sec = new System.Security.AccessControl.EventWaitHandleSecurity();
+            using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            sec.AddAccessRule(new(me.User, System.Security.AccessControl.EventWaitHandleRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+            return EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, Name, out _, sec);
+        }
+        catch { return new EventWaitHandle(false, EventResetMode.AutoReset, Name); }
+    }
+    public static bool Send() { try { using var ev = EventWaitHandle.OpenExisting(Name); return ev.Set(); } catch { return false; } }
 }
 
 /// <summary>서버 쪽 전부 (설정 · 페어링 · 스트림 · HTTPS · 검색). 일반 · 관리자 모드는 창 프로세스 안에서, 서비스 모드는 에이전트 안에서 돈다</summary>
@@ -254,7 +282,7 @@ public sealed class Core : ICore
     public void SetUpnp(bool on)
     {
         Cfg.Upnp = on; Cfg.Save();
-        if (on) StartUpnp(); else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).Wait(8000); }
+        if (on) { Upnp.State = ""; StartUpnp(); } else { _upnp?.Cancel(); Upnp.Unmap(UpnpExt).ContinueWith(_ => Changed?.Invoke()); }   // 공유기를 기다리느라 창이 멈추지 않게
         Changed?.Invoke();
     }
     public void Stop() { _reopen?.Cancel(); Commands.RemovePorts(); P2p.Stop(); _upnp?.Cancel(); if (Cfg.Upnp) Upnp.Unmap(UpnpExt).Wait(5000); Discovery.Stop(); Server.Watch.StopAll(); Server.Drop(); Server.StopAsync().Wait(3000); lock (_labGate) { KeepAwake.Set(false); Tweaks.RevertAll(); } }
@@ -263,9 +291,9 @@ public sealed class Core : ICore
     public Status GetStatus() => new()
     {
         Name = Cfg.HostName, Port = Cfg.Port, Pin = Auth.CurrentPin, PinExpires = Auth.PinExpires, Fingerprint = Server.Fingerprint,
-        Mode = Program.Mode, Error = ServerError, Ffmpeg = Stream.Ffmpeg, Encoder = Stream.Ffmpeg == null ? "" : Stream.Encoder,
+        Mode = Program.Mode, Error = ServerError, Ffmpeg = Stream.Ffmpeg, Encoder = Stream.Ffmpeg == null ? "" : Stream.Known,
         Addresses = NetAddrs.All().Select(a => new Status.Addr { Ip = a.ip, Kind = a.kind, Name = a.name }).ToList(),
-        PortBusy = _portBusy, Devices = DeviceList(),
+        PortBusy = _portBusy, MaxWidth = Cfg.MaxWidth, Devices = DeviceList(),
         Watches = Server.Watch.Live.Select(w => new Status.Watch { DeviceId = w.DeviceId, Device = w.Device, Since = w.Since, Mode = w.Mode }).ToList(),
         Sessions = Server.Sessions.Values.Where(s => s.Kind == "input").Select(s => new Status.Sess { Id = s.Id, Device = s.Device, Ip = s.Ip, Since = s.Since }).ToList(),
         Version = Program.Version, Labs = new(Cfg.Labs ?? new()), LabError = LabError, LabActive = Tweaks.Active().ToList(), NoPin = Cfg.NoPin, Upnp = Cfg.Upnp, UpnpState = Upnp.State, P2p = Cfg.P2p, P2pCode = Cfg.P2p ? Cfg.P2pCode : "", P2pState = P2p.State

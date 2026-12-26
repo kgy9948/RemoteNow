@@ -1,5 +1,37 @@
 # FarHand 변경 기록 · Changelog
 
+## 1.8.2 (2026-12-25) — 끊긴 줄 · 눌린 키 · 창 배율 · Dropped lines, stuck keys, window scale
+- **서비스나 "로그인 화면부터 켜기" 를 쓰는 PC**: 업데이트한 뒤 첫 화면의 **서비스 업데이트** 를 한 번 눌러 주세요 (UAC). 1.8.1 의 고침도 함께 들어 있습니다.
+- **앱 안에서 업데이트하면 쓰던 자리에 그대로 설치됩니다.** 폴더를 직접 골라 모든 사용자용으로 설치한 PC 에서는 다른 폴더에 하나 더 깔리고 쓰던 것은 예전 버전으로 남았습니다. 받은 파일이 릴리스의 파일과 같은지 확인하고, 받다가 멈추면 알려 주고, 권한 창에서 거절하거나 설치가 멈추면 쓰던 FarHand 가 그대로 켜져 있습니다
+- **Wi-Fi 가 끊기거나 PC 가 절전에 들어가면** 폰이 멈춘 화면을 계속 보여 주지 않고 몇 초 안에 알려 주고 다시 연결합니다. 밖으로 나가 집 Wi-Fi 에 닿지 않으면 저장해 둔 P2P 로 이어서 연결합니다 (Android 앱)
+- **PC 에 키나 마우스 버튼이 눌린 채로 남지 않습니다.** 줄이 끊기거나 다른 앱으로 넘어가면 몇 초 안에 뗍니다
+- **느린 인터넷에서** 1초 넘게 늦은 화면이나 깨진 그림 대신 지금 화면을 보여 줍니다
+- 앱을 뒤로 보내면 화면 데이터를 받지 않습니다 (모바일 데이터 · 배터리)
+- **소리**: 다시 연결해도 이어지고, PC 에 헤드폰을 꽂아도 끊기지 않습니다
+- 확대한 뒤 다른 모니터를 고르면 그림이 화면 밖으로 밀리던 문제, 모니터를 빼거나 해상도를 바꾸면 누른 자리가 엇나가던 문제
+- 특수 키의 Ctrl 을 켜고 폰 키보드로 누른 글자가 그냥 글자로 들어가던 문제. 한글 자판에서도 됩니다 (Ctrl + ㅊ = Ctrl + C)
+- 폰의 **뒤로** 버튼은 열려 있는 패널부터 닫고, 폰 키보드가 쓰고 있는 칸을 가리지 않습니다
+- **PC 창**: 배율이 다른 모니터에서 메뉴 글이 잘리지 않고 창도 함께 커집니다. 스크롤 막대도 어둡게 나옵니다
+- 설정의 화질이 예전 값으로 보이던 것, "여는 중…" 에서 멈춰 있던 것, 페이지를 굴리다가 화질이나 언어가 바뀌던 것
+- 관리자 방식으로 켜져 있을 때 FarHand 를 다시 실행해도 창이 나오지 않던 문제
+- 연결이 끊긴 동안에는 보냈다고 하지 않습니다. P2P 로 연결했을 때 파일을 주고받을 수 없다는 것도 바로 알려 줍니다
+
+---
+- **PCs that use the service or start from the sign-in screen**: after updating, press **Update service** once on the first page (UAC). The fixes of 1.8.1 are included.
+- **Updating inside the app now replaces the copy you use.** On PCs where it was installed for all users in a folder of your choice, a second copy went into another folder and the one in use stayed old. The download is checked against the release, a stalled download is reported, and if you refuse the permission or the installer stops, FarHand keeps running
+- **When Wi-Fi drops or the PC goes to sleep**, the phone no longer keeps showing a frozen picture. It tells you within seconds and connects again. If you left home and the PC can't be reached, the Android app goes on over the saved P2P connection
+- **No key or mouse button stays pressed on the PC.** When the line drops or you switch to another app, they are released within seconds
+- **On slow internet** you see the current screen instead of one that is over a second old or broken
+- No picture data while the app is in the background (mobile data, battery)
+- **Sound** continues after reconnecting and when you plug headphones into the PC
+- Fixed: choosing another monitor while zoomed in pushed the picture off the screen; taps landed in the wrong place after a monitor was unplugged or its resolution changed
+- Fixed: with Ctrl on in the special keys, letters from the phone keyboard were typed as plain text. It also works with the Korean layout
+- The phone's **Back** button closes the open panel first, and the phone keyboard no longer covers the field you are typing in
+- **PC window**: menu text is no longer cut off on a monitor with another scale, and the window grows with it. Scroll bars are dark too
+- Fixed in Settings: the quality showed an old value, "Opening…" never went away, and scrolling the page could change the quality or language
+- Fixed: starting FarHand again did not show the window while it was running as administrator
+- It no longer says "Sent" while disconnected, and tells you right away that files can't be sent over P2P
+
 ## 1.8.1 (2026-12-25) — 접속이 끊기지 않게 · 보안 · Access stays on, security
 - **서비스나 "로그인 화면부터 켜기" 를 쓰는 PC**: 업데이트한 뒤 첫 화면의 **서비스 업데이트** 를 한 번 눌러 주세요 (UAC). 보안 고침은 그때 적용됩니다.
 - **실행 방식을 바꾼 뒤 원격 접속이 다음에 PC 를 켤 때까지 안 되던 문제**를 고쳤습니다. 포트를 다른 프로그램이 쓰고 있으면 기다렸다가 저절로 이어집니다

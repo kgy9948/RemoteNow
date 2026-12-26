@@ -1,6 +1,7 @@
 using System.Windows.Forms;
 using RemoteNow;
 
+RemoteNow.Program.Loopback = true;   // 가짜 이름만: 켜져 있는 진짜 FarHand 의 창 · 서비스에 신호를 보내지 않게
 int bad = 0;
 void Ok(bool ok, string what) { if (!ok) bad++; Console.WriteLine((ok ? "ok   " : "FAIL ") + what); }
 var dir = Path.Combine(Path.GetTempPath(), "farhand-unit-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); Config.Dir = dir;
@@ -32,6 +33,16 @@ s.Set("a", "gestures", "[7]", 5); DeviceStore.Merge(dir, to); Config.Dir = to; i
 Ok(m.Get("a")["views"].V == "[2]" && m.Get("a")["gestures"].V == "[7]" && m.Get("a").ContainsKey("drawer") && m.Get("c")["views"].V == "[3]", "merge keeps the newer");
 m.Forget("a"); Ok(m.Get("a").Count == 0 && !File.ReadAllText(Path.Combine(to, "device-notes.json")).Contains("[7]"), "forgetting a device erases its notes");
 File.WriteAllText(Path.Combine(to, "device-notes.json"), "{broken"); Ok(new DeviceStore(() => ids).Get("a").Count == 0, "a broken file starts empty");
+
+// 느린 줄: 밀리면 비우고 다음 키프레임부터 (중간이 빠진 채로 보내지 않음)
+{
+    int drops = 0; var q = new FrameQueue(8, () => drops++); byte[] Fr(byte n) => new[] { n }; string All() { var l = new List<byte>(); using var t = new CancellationTokenSource(50); try { while (true) l.Add(q.Read(t.Token).GetAwaiter().GetResult().FirstOrDefault()); } catch (OperationCanceledException) { } return string.Join(",", l); }
+    q.Fill(new() { Fr(1), Fr(2) }); q.Push(Fr(3), false); Ok(All() == "1,2,3" && drops == 0, "a fast line loses nothing");
+    for (byte i = 10; i < 30; i++) q.Push(Fr(i), i == 10); Ok(q.Count == 0 && drops == 20 && All() == "", "too far behind: emptied"); q.Push(Fr(31), false); q.Push(Fr(32), true); q.Push(Fr(33), false); Ok(All() == "32,33", "goes on at the next key frame");
+    for (byte i = 40; i < 46; i++) q.Push(Fr(i), i == 40); q.Push(Fr(50), true); Ok(All() == "50", "a new key frame replaces what waits"); q.Push(Fr(51), false); q.Reset(); q.Push(Fr(52), false); q.Push(Fr(53), true); Ok(All() == "0,53", "another desktop starts with a key frame");
+}
+Ok(Input.Vk("-") == 189 && Input.Vk("=") == 187 && Input.Vk("'") == 222 && Input.Vk("a") == 65 && Input.Vk("ㅁ") == 0, "keys with signs");
+{ using var ev = ShowSignal.Create(); Ok(ShowSignal.Send() && ev.WaitOne(0), "a second start is heard"); }
 
 Boot.Run(Path.Combine(dir, "boot"), Ok);
 

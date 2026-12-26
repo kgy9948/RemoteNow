@@ -259,7 +259,7 @@ X.ctl = m => {
 // ── 붙여넣기 서랍 (클립보드 패널 안) ──
 const acks = new Map(); let ackN = 0;
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function pasteKey() { if (S.viewOnly) { toast(T('클립보드에 넣었습니다 (보기 전용이라 붙여 넣지는 않음)')); return; } R.clearMods(); send({ t: 'k', keys: 'ctrl+v' }); toast(T('붙여 넣었습니다')); vibrate(8); }
+async function pasteKey() { if (S.viewOnly) { toast(T('클립보드에 넣었습니다 (보기 전용이라 붙여 넣지는 않음)')); return; } R.clearMods(); if (R.sure({ t: 'k', keys: 'ctrl+v' })) toast(T('붙여 넣었습니다')); vibrate(8); }
 async function pasteText(text) {
   if (R.features.has('clipack')) {   // PC 클립보드에 들어간 것을 확인하고 나서 붙여넣기
     const id = ++ackN; const ok = await new Promise(r => { acks.set(id, r); send({ t: 'clip.set', text, ack: id }); setTimeout(() => r(false), 5000); });
@@ -294,8 +294,7 @@ function canPick() { if (!window.RNAndroid || RNAndroid.features) return true; t
 const picIn = el('input', { type: 'file', accept: 'image/*', hidden: true }); picIn.onchange = async () => { const f = picIn.files[0]; picIn.value = ''; if (f) await addPic(f); }; view.append(picIn);
 const drawBox = el('div', { id: 'drawer' }), once = el('input', { id: 'once', type: 'password', autocomplete: 'off', 'aria-label': T('한 번만 보내기 (비밀번호)'), placeholder: T('한 번만 보내기 (비밀번호)') });
 function sendOnce() {
-  if (!once.value) return; if (S.viewOnly) { toast(T('보기 전용에서는 입력할 수 없습니다')); return; }
-  send({ t: 'txt', text: once.value }); once.value = ''; $('clip').hidden = true;
+  if (!once.value || !R.sure({ t: 'txt', text: once.value })) return; once.value = ''; $('clip').hidden = true;
 }
 once.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sendOnce(); } };
 {
@@ -628,6 +627,10 @@ for (const [id, key, name, desc, on] of [['labThumb', 'lab.oneHand', '한 손 �
 
 X.desk = m => { if (m.secure) { running++; closeRewind(); if (ring) ring.clear(); } };
 X.lost = () => { running++; };
+/** 화면이 가려지면 작은 화면도 쉼 */
+X.hide = () => { if (pip) { pip.ws.onclose = null; try { pip.ws.close(); } catch { } pip.nap = true; } };
+X.show = () => { if (pip && pip.nap && R.info) startPip(pip.mon); };
+X.back = () => { const p = $('pick'); if (p) { p.remove(); return true; } if (rw) { closeRewind(); return true; } if (dim) { setDim(false); return true; } return false; };
 X.end = () => { running++; stopPip(); closeRewind(); if (ring) ring.clear(); for (const p of pics) URL.revokeObjectURL(p.url); pics.length = 0; once.value = ''; if (dim) { dim = false; black.hidden = true; } watch = area = null; done.hidden = true; drawWatch(); };
 R.applyMode();
 R.test = { data, ring: () => ring, judge: () => healthP.last, at };

@@ -47,7 +47,7 @@
     <string name="upd_downloading">Downloading FarHand %1$s…</string>
     <string name="upd_need_install">Allow FarHand to install apps, then tap the update again.</string>
     <string name="upd_failed">Update failed: %1$s</string>
-    <string name="upd_size">the downloaded file size does not match</string>
+    <string name="upd_size">the downloaded file is not the released one</string>
     <string name="lab_refresh">Remote screen at the highest refresh rate</string>
     <string name="lab_refresh_desc">Asks this phone to show the remote screen at its highest refresh rate (e.g. 120 Hz) so the cursor and scrolling feel smoother. Only this app\'s window; uses a little more battery.</string>
     <string name="lab_wifi">Wi-Fi low-latency mode while controlling</string>

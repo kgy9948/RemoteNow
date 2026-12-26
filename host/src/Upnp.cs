@@ -82,6 +82,7 @@ public static class Upnp
     /// <summary>TCP port 를 공유기 바깥 extPort 로 연다 (1시간 임대, 20분마다 다시). 성공하면 바깥 주소</summary>
     public static async Task<bool> Map(int port, int extPort)
     {
+        if (Program.Loopback) { await Task.Delay(1500); State = I18n.T("공유기를 찾지 못했습니다 (공유기에서 UPnP 가 꺼져 있을 수 있음)"); return false; }   // 시험: 진짜 공유기에 묻지 않음
         try
         {
             var g = await Find();
@@ -113,6 +114,7 @@ public static class Upnp
     /// <summary>연 포트를 닫는다 (끌 때 · 앱이 끝날 때 · 제거할 때)</summary>
     public static async Task Unmap(int extPort)
     {
+        if (Program.Loopback) { await Task.Delay(3000); State = ""; return; }
         try
         {
             var g = await Find();

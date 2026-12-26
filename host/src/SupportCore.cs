@@ -69,6 +69,7 @@ namespace NamuLabs
                 if (info.Dark) TryDarkTitle(f);
                 f.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) f.Close(); };
                 var root = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(20, 14, 20, 8), BackColor = back };
+                if (info.Dark) root.HandleCreated += (s, e) => { try { SetWindowTheme(root.Handle, "DarkMode_Explorer", null); } catch { } };   // 어두운 스크롤 막대
                 Label Lbl(string s, Color c, int top = 0) => new Label { Text = s, AutoSize = true, MaximumSize = new Size(556, 0), ForeColor = c, BackColor = back, Margin = new Padding(0, top, 0, 4) };
                 TextBox Box(int lines)
                 {
@@ -120,6 +121,7 @@ namespace NamuLabs
         }
 
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
         static void TryDarkTitle(Form f) { f.HandleCreated += (s, e) => { try { int on = 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); } catch { } }; }
 
         // ───────────────────────── 요약 · ZIP · 메일 ─────────────────────────

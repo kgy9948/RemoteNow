@@ -11,10 +11,14 @@ public sealed class MainWindow : Form
 {
     public static readonly Color Bg = Color.FromArgb(20, 22, 27), Panel2 = Color.FromArgb(30, 33, 40), Line = Color.FromArgb(48, 52, 62),
         Fg = Color.FromArgb(236, 238, 242), Sub = Color.FromArgb(150, 156, 170), Accent = Color.FromArgb(162, 134, 228), OnAccent = Color.FromArgb(16, 17, 20), Warn = Color.FromArgb(255, 180, 60), Bad = Color.FromArgb(255, 95, 95), Good = Color.FromArgb(70, 200, 130);
+    /// <summary>창이 있는 모니터의 배율. 글자는 배율을 따라 커지는데 칸은 그대로라서 150 % 에서 글이 잘렸다</summary>
+    static float _dpi = 96; static int D(int v) => (int)Math.Round(v * _dpi / 96);
+    static Padding Pad(int l, int t, int r, int b) => new(D(l), D(t), D(r), D(b)); static Padding Pad(int a) => new(D(a));
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetDpiForSystem();
     readonly ICore _core;
     readonly NotifyIcon _tray;
-    readonly Panel _nav = new() { Dock = DockStyle.Left, Width = 176, BackColor = Color.FromArgb(16, 17, 21) };
-    readonly Panel _body = new() { Dock = DockStyle.Fill, BackColor = Bg, AutoScroll = true, Padding = new Padding(26, 20, 26, 20) };
+    readonly Panel _nav = new() { Dock = DockStyle.Left, BackColor = Color.FromArgb(16, 17, 21) };
+    readonly Panel _body = new() { Dock = DockStyle.Fill, BackColor = Bg, AutoScroll = true };
     readonly Dictionary<string, Button> _navBtns = new();
     string _page = "home";
     bool _exiting, _startHidden;
@@ -29,17 +33,9 @@ public sealed class MainWindow : Form
         DoubleBuffered = true;
         Text = "FarHand"; BackColor = Bg; ForeColor = Fg; Font = new Font(UiFont, 10f);
         try { Icon = new Icon(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")); } catch { }
-        ClientSize = new Size(900, 640); MinimumSize = new Size(760, 520); StartPosition = FormStartPosition.CenterScreen;
-        Controls.Add(_body); Controls.Add(_nav);
-        var logo = new Label { Text = "FarHand", Font = new Font(UiFont, 14f, FontStyle.Bold), ForeColor = Fg, AutoSize = false, Height = 64, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
-        var navList = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10, 4, 10, 0) };
-        _nav.Controls.Add(navList); _nav.Controls.Add(logo);
-        foreach (var (id, label) in new[] { ("home", T("이 PC")), ("connect", T("다른 PC 조작")), ("devices", T("기기")), ("settings", T("설정")), ("about", T("정보")) })
-        {
-            var b = NavButton(id, label);
-            b.Click += (s, e) => Show(id);
-            _navBtns[id] = b; navList.Controls.Add(b);
-        }
+        _dpi = GetDpiForSystem(); ClientSize = new Size(D(900), D(640)); StartPosition = FormStartPosition.CenterScreen;
+        Controls.Add(_body); Controls.Add(_nav); DarkBars(_body);
+        BuildNav();
         _tray = new NotifyIcon { Icon = Icon, Text = "FarHand", Visible = true, ContextMenuStrip = new ContextMenuStrip() }; NoFlicker.KeepTrayIcon(_tray);
         _tray.ContextMenuStrip.Items.Add(T("열기"), null, (s, e) => Reveal());
         _tray.ContextMenuStrip.Items.Add(T("새 PIN"), null, (s, e) => { _core.NewPin(); Reveal(); });
@@ -48,9 +44,9 @@ public sealed class MainWindow : Form
         _tray.ContextMenuStrip.Items.Add(T("끝내기"), null, (s, e) => { _exiting = true; Close(); });
         _tray.DoubleClick += (s, e) => Reveal();
         _core.Changed += () => { try { BeginInvoke(new Action(OnChanged)); } catch { } };
-        _tick.Tick += (s, e) => { if (_page == "home" && Visible) UpdatePinLabel(_core.GetStatus()); };
+        _tick.Tick += (s, e) => { if (!Visible) return; if (_page == "home") UpdatePinLabel(_core.GetStatus()); else if (_page == "settings") NetLines(_core.GetStatus()); };
         _tick.Start();
-        var show = new EventWaitHandle(false, EventResetMode.AutoReset, FakeWindows.Own("Local\\RemoteNow.Show"));
+        var show = ShowSignal.Create();
         new Thread(() => { while (show.WaitOne()) try { BeginInvoke(new Action(Reveal)); } catch { } }) { IsBackground = true }.Start();
         Show("home");
         NowBoot.Load = () => Config.Load().BootAnim; NowBoot.Save = v => { var c = Config.Load(); c.BootAnim = v; c.Save(); }; NowBoot.Quiet = () => Shot.Mode != null;
@@ -58,9 +54,37 @@ public sealed class MainWindow : Form
         Shown += (s, e) => { if (Shot.Mode == null && Config.Load().SetupVersion < SetupVer) BeginInvoke(new Action(FirstRun)); };
     }
 
+    void BuildNav()
+    {
+        var logo = new Label { Text = "FarHand", Font = new Font(UiFont, 14f, FontStyle.Bold), ForeColor = Fg, AutoSize = false, Height = D(64), Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
+        var navList = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = Pad(10, 4, 10, 0) };
+        foreach (var c in _nav.Controls.Cast<Control>().ToList()) c.Dispose();
+        _navBtns.Clear();
+        _nav.Width = D(176); _body.Padding = Pad(26, 20, 26, 20);
+        var room = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2)).WorkingArea.Size;   // 작은 화면 · 큰 배율에서도 창이 화면 안에
+        MinimumSize = new Size(Math.Min(D(760), room.Width), Math.Min(D(520), room.Height)); if (WindowState == FormWindowState.Normal) Size = new Size(Math.Min(Width, room.Width), Math.Min(Height, room.Height));
+        foreach (var (id, label) in new[] { ("home", T("이 PC")), ("connect", T("다른 PC 조작")), ("devices", T("기기")), ("settings", T("설정")), ("about", T("정보")) })
+        {
+            var b = NavButton(id, label);
+            b.Click += (s, e) => Show(id);
+            _navBtns[id] = b; navList.Controls.Add(b);
+        }
+        _nav.Controls.Add(navList); _nav.Controls.Add(logo);
+    }
+    /// <summary>다른 배율의 모니터로 옮기거나 배율을 바꿈: 크기를 다시 정하고 지금 페이지를 다시 만듦</summary>
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        var was = Size; MinimumSize = Size.Empty; base.OnDpiChanged(e);
+        _dpi = e.DeviceDpiNew; if (WindowState == FormWindowState.Normal && e.DeviceDpiOld > 0) Bounds = new Rectangle(e.SuggestedRectangle.Location, new Size(was.Width * e.DeviceDpiNew / e.DeviceDpiOld, was.Height * e.DeviceDpiNew / e.DeviceDpiOld));
+        NoFlicker.Freeze(this, () => { BuildNav(); ShowCore(_page, true, null); });
+    }
+    [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
+    /// <summary>스크롤 막대도 어둡게 (기본은 어두운 화면에서도 흰색)</summary>
+    public static void DarkBars(Control c) { void Set() { try { SetWindowTheme(c.Handle, c is ComboBox ? "DarkMode_CFD" : "DarkMode_Explorer", null); } catch { } } c.HandleCreated += (s, e) => Set(); if (c.IsHandleCreated) Set(); }
+
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
     public static void DarkTitle(Form f) { int on = 1; try { DwmSetWindowAttribute(f.Handle, 20, ref on, 4); } catch { } }
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); DarkTitle(this); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); DarkTitle(this); if (DeviceDpi != (int)_dpi) { _dpi = DeviceDpi; ClientSize = new Size(D(900), D(640)); BuildNav(); if (_flow != null) ShowCore(_page, true, null); } }
 
     protected override void SetVisibleCore(bool value)
     {
@@ -99,9 +123,9 @@ public sealed class MainWindow : Form
     // ── 공통 UI 조각 ──
     static Button NavButton(string page, string text)
     {
-        var b = new Button { Text = $"  {text}", Width = 154, Height = 40, FlatStyle = FlatStyle.Flat, ForeColor = Fg, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(30, 0, 0, 0), Font = new Font(UiFont, 10.5f), Cursor = Cursors.Hand, Margin = new Padding(0, 2, 0, 2) };
+        var b = new Button { Text = $"  {text}", Width = D(154), Height = D(40), FlatStyle = FlatStyle.Flat, ForeColor = Fg, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Padding = Pad(30, 0, 0, 0), Font = new Font(UiFont, 10.5f), Cursor = Cursors.Hand, Margin = Pad(0, 2, 0, 2) };
         b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = Panel2;
-        b.Paint += (s, e) => DrawNavIcon(e.Graphics, page, b.ForeColor, b.DeviceDpi, b.Height);
+        b.Paint += (s, e) => DrawNavIcon(e.Graphics, page, b.ForeColor, (int)_dpi, b.Height);
         return b;
     }
 
@@ -161,38 +185,47 @@ public sealed class MainWindow : Form
     }
 
     FlowLayoutPanel _flow;
-    Label H(string t) { var l = new Label { Text = t, Font = new Font(UiFont, 15f), AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 0, 0, 10) }; _flow.Controls.Add(l); return l; }
-    Label Sec(string t) { var l = new Label { Text = t, Font = new Font(UiFont, 11f), AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 16, 0, 6) }; _flow.Controls.Add(l); return l; }
+    Label H(string t) { var l = new Label { Text = t, Font = new Font(UiFont, 15f), AutoSize = true, ForeColor = Fg, Margin = Pad(0, 0, 0, 10) }; _flow.Controls.Add(l); return l; }
+    Label Sec(string t) { var l = new Label { Text = t, Font = new Font(UiFont, 11f), AutoSize = true, ForeColor = Fg, Margin = Pad(0, 16, 0, 6) }; _flow.Controls.Add(l); return l; }
     Label P(string t, Color? c = null, float size = 9.5f, int indent = 0)
     {
-        var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(Math.Max(300, _body.ClientSize.Width - 70 - indent), 0), ForeColor = c ?? Sub, Font = new Font(UiFont, size), Margin = new Padding(indent, 2, 0, 2) };
+        var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(Math.Max(D(300), _body.ClientSize.Width - D(70 + indent)), 0), ForeColor = c ?? Sub, Font = new Font(UiFont, size), Margin = Pad(indent, 2, 0, 2) };
         _flow.Controls.Add(l); return l;
     }
     public static Button Btn(string t, EventHandler click, bool primary = false)
     {
-        var b = new Button { Text = t, AutoSize = true, Height = 34, FlatStyle = FlatStyle.Flat, ForeColor = primary ? OnAccent : Fg, BackColor = primary ? Accent : Panel2, Cursor = Cursors.Hand, Padding = new Padding(10, 2, 10, 2), Margin = new Padding(0, 4, 8, 4) };
+        var b = new Button { Text = t, AutoSize = true, Height = D(34), FlatStyle = FlatStyle.Flat, ForeColor = primary ? OnAccent : Fg, BackColor = primary ? Accent : Panel2, Cursor = Cursors.Hand, Padding = Pad(10, 2, 10, 2), Margin = Pad(0, 4, 8, 4) };
         b.FlatAppearance.BorderColor = primary ? Accent : Line; b.Click += click; return b;
+    }
+    /// <summary>다른 앱이 클립보드를 쥐고 있으면 조금 기다리고, 됐는지 단추에 보여 줌</summary>
+    static async void Copy(Button b, string text)
+    {
+        string was = b.Text, now = T("복사하지 못함");
+        try { Clipboard.SetDataObject(text, true, 10, 80); now = T("복사됨"); } catch { }
+        b.Text = now; await Task.Delay(1500); if (!b.IsDisposed) b.Text = was;
     }
     /// <summary>어두운 드롭다운 (기본 ComboBox 는 닫힌 칸이 흰색으로 그려짐)</summary>
     public static ComboBox Combo(int width)
     {
-        var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = width, BackColor = Panel2, ForeColor = Fg, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22 };
+        var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = width, BackColor = Panel2, ForeColor = Fg, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = D(22) };
+        c.MouseWheel += (s, e) => { if (!c.DroppedDown && e is HandledMouseEventArgs h) h.Handled = true; };   // 페이지를 굴리다가 화질 · 언어가 바뀌지 않게
+        DarkBars(c);
         c.DrawItem += (s, e) =>
         {
             if (e.Index < 0) return;
             bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
             using var b = new SolidBrush(sel ? Accent : Panel2);
             e.Graphics.FillRectangle(b, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height), sel ? Color.White : Fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, new Rectangle(e.Bounds.X + D(4), e.Bounds.Y, e.Bounds.Width - D(4), e.Bounds.Height), sel ? Color.White : Fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         };
         return c;
     }
     FlowLayoutPanel Row(params Control[] cs)
     {
-        var r = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Margin = new Padding(0, 2, 0, 2), MaximumSize = new Size(Math.Max(300, _body.ClientSize.Width - 60), 0) };
+        var r = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Margin = Pad(0, 2, 0, 2), MaximumSize = new Size(Math.Max(D(300), _body.ClientSize.Width - D(60)), 0) };
         r.Controls.AddRange(cs); _flow.Controls.Add(r); return r;
     }
-    static Label Inline(string t, Color? c = null, float size = 10f, bool bold = false) => new() { Text = t, AutoSize = true, ForeColor = c ?? Fg, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, 9, 10, 0) };
+    static Label Inline(string t, Color? c = null, float size = 10f, bool bold = false) => new() { Text = t, AutoSize = true, ForeColor = c ?? Fg, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = Pad(0, 9, 10, 0) };
 
     // 그리기를 멈춘 채 페이지를 바꾸거나 새로 고치고 한 번에 그림 (새로 고칠 때 깨져 보이지 않게)
     void Show(string page, bool keepScroll = false, Status status = null) => NoFlicker.Freeze(this, () => ShowCore(page, keepScroll, status));
@@ -250,7 +283,7 @@ public sealed class MainWindow : Form
             Row(Btn(T("FFmpeg 받기"), async (s, e) => await GetFfmpeg((Button)s), true));
         }
         Sec(T("페어링 PIN"));
-        _pinLabel = new Label { Text = Spaced(st.Pin), Font = new Font("Consolas", 34f, FontStyle.Bold), ForeColor = Fg, AutoSize = true, Margin = new Padding(0, 0, 18, 0) };
+        _pinLabel = new Label { Text = Spaced(st.Pin), Font = new Font("Consolas", 34f, FontStyle.Bold), ForeColor = Fg, AutoSize = true, Margin = Pad(0, 0, 18, 0) };
         _pinLeft = Inline("", Sub, 9.5f);
         var r = Row(_pinLabel, _pinLeft, Btn(T("새 PIN"), (s, e) => { _core.NewPin(); Show("home", true); }));
         UpdatePinLabel(st);
@@ -259,7 +292,7 @@ public sealed class MainWindow : Form
         foreach (var a in st.Addresses)
         {
             string url = $"https://{a.Ip}:{st.Port}";
-            Row(Inline(url, Fg, 11f, true), Inline(a.Kind == "vpn" ? T("Tailscale · VPN") : T("같은 Wi-Fi · LAN"), Sub, 9f), Btn(T("복사"), (s, e) => Clipboard.SetText(url)));
+            Row(Inline(url, Fg, 11f, true), Inline(a.Kind == "vpn" ? T("Tailscale · VPN") : T("같은 Wi-Fi · LAN"), Sub, 9f), Btn(T("복사"), (s, e) => Copy((Button)s, url)));
         }
         if (st.Addresses.Count == 0) P(T("네트워크에 연결되어 있지 않습니다."), Warn);
         P(T("브라우저에서 처음 열면 '안전하지 않음' 경고가 나옵니다 (이 PC 가 직접 만든 인증서라서). 아래 지문이 같으면 '고급 → 계속' 을 눌러도 됩니다."));
@@ -315,7 +348,7 @@ public sealed class MainWindow : Form
         var cfg = Config.Load();
         H(T("다른 PC 조작"));
         P(T("다른 PC 에서 FarHand 가 켜져 있으면 주소(같은 Wi-Fi 의 IP 또는 Tailscale 주소)로 연결합니다. 처음 연결할 때 그 PC 화면의 PIN 을 넣습니다."));
-        var box = new TextBox { Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Font = new Font(UiFont, 11f), Margin = new Padding(0, 6, 8, 0), PlaceholderText = "192.168.0.10  ·  100.x.y.z  ·  pc-name" };
+        var box = new TextBox { Width = D(300), BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Font = new Font(UiFont, 11f), Margin = Pad(0, 6, 8, 0), PlaceholderText = "192.168.0.10  ·  100.x.y.z  ·  pc-name" };
         Row(box, Btn(T("연결"), (s, e) => Connect(box.Text), true));
         box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Connect(box.Text); } };
         Sec(T("저장된 PC"));
@@ -381,8 +414,17 @@ public sealed class MainWindow : Form
     }
 
     // ── 설정 ──
+    Label _upnpLine, _p2pLine;
+    /// <summary>설정 페이지의 UPnP · P2P 상태 글: 열어 둔 채로도 바뀜 (예전에는 '여는 중…' 에서 멈춰 있었다)</summary>
+    void NetLines(Status st)
+    {
+        void Put(Label l, string text, bool good) { if (l == null || l.IsDisposed || l.Text == text) return; l.Text = text; l.ForeColor = good ? Good : Warn; }
+        Put(_upnpLine, string.IsNullOrEmpty(st.UpnpState) ? T("공유기에 포트를 여는 중…") : st.UpnpState, st.UpnpState != null && st.UpnpState.StartsWith(T("열림")));
+        Put(_p2pLine, string.IsNullOrEmpty(st.P2pState) ? T("중계에 연결하는 중…") : st.P2pState, st.P2pState != null && st.P2pState.Contains("P2P"));
+    }
     void BuildSettings()
     {
+        _upnpLine = _p2pLine = null;
         var cfg = Config.Load();
         var st = _core.GetStatus();
         H(T("설정"));
@@ -391,7 +433,7 @@ public sealed class MainWindow : Form
         string cur = Shot.Mode ?? BootKind(cfg) ?? (cfg.RunMode == "admin" ? "admin" : "normal");
         void Mode(string id, string title, string desc)
         {
-            var rb = new RadioButton { Text = title, Checked = cur == id, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
+            var rb = new RadioButton { Text = title, Checked = cur == id, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = Pad(0, 6, 0, 0) };
             rb.CheckedChanged += (s, e) => { if (rb.Checked && cur != id) ApplyMode(id); };
             _flow.Controls.Add(rb);
             P(desc, indent: 20);
@@ -439,7 +481,7 @@ public sealed class MainWindow : Form
             Show("settings", true);
         };
         _flow.Controls.Add(upnp);
-        if (st.Upnp) P(string.IsNullOrEmpty(st.UpnpState) ? T("공유기에 포트를 여는 중…") : st.UpnpState, st.UpnpState != null && st.UpnpState.StartsWith(T("열림")) ? Good : Warn, indent: 20);
+        _upnpLine = st.Upnp ? P("", Warn, indent: 20) : null;
         P(T("포트포워딩 없이 밖에서 접속하려면: 이 스위치(공유기가 UPnP 를 지원할 때), Tailscale, 또는 P2P 직접 연결을 쓰세요."), indent: 20);
 
         Sec(T("P2P 직접 연결 (자체 VPN)"));
@@ -455,19 +497,21 @@ public sealed class MainWindow : Form
         if (st.P2p && !string.IsNullOrEmpty(st.P2pCode))
         {
             string url = "https://kgy9948.github.io/FarHand/app/#p2p=" + st.P2pCode;
-            P(string.IsNullOrEmpty(st.P2pState) ? T("중계에 연결하는 중…") : st.P2pState, st.P2pState != null && st.P2pState.Contains("P2P") ? Good : Warn, indent: 20);
+            _p2pLine = P("", Warn, indent: 20);
             P(T("폰 앱은 같은 Wi-Fi 에서 한 번 연결하면 코드를 저장해 두고, 밖에서는 자동으로 P2P 로 붙습니다. 다른 기기 · 브라우저는 아래 QR 을 찍거나 링크를 여세요."), indent: 20);
             try
             {
                 using var gen = new QRCoder.QRCodeGenerator();
                 var png = new QRCoder.PngByteQRCode(gen.CreateQrCode(url, QRCoder.QRCodeGenerator.ECCLevel.M)).GetGraphic(4, new byte[] { 0, 0, 0 }, new byte[] { 255, 255, 255 });
                 var img = Image.FromStream(new MemoryStream(png));
-                _flow.Controls.Add(new PictureBox { Image = img, Size = new Size(180, 180), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Margin = new Padding(20, 6, 0, 6) });
+                _flow.Controls.Add(new PictureBox { Image = img, Size = new Size(D(180), D(180)), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Margin = Pad(20, 6, 0, 6) });
             }
             catch { }
-            Row(Btn(T("링크 복사"), (s, e) => Clipboard.SetText(url)), Btn(T("코드만 복사"), (s, e) => Clipboard.SetText(st.P2pCode)),
+            Row(Btn(T("링크 복사"), (s, e) => Copy((Button)s, url)), Btn(T("코드만 복사"), (s, e) => Copy((Button)s, st.P2pCode)),
                 Btn(T("새 코드"), (s, e) => { if (MessageBox.Show(this, T("새 연결 코드를 만들까요? 옛 코드로는 더 이상 연결할 수 없고, 기기들은 같은 Wi-Fi 에서 다시 한 번 연결하거나 새 코드를 넣어야 합니다."), "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) { _core.SetP2p(true, true); Show("settings", true); } }));
         }
+
+        NetLines(st);
 
         Sec(T("Windows 시작 시"));
         var auto = new CheckBox { Text = T("로그온하면 트레이에서 시작"), Checked = Startup.RunSet || (cur == "admin" && Startup.TaskExists), AutoSize = true, ForeColor = Fg };
@@ -475,14 +519,14 @@ public sealed class MainWindow : Form
         _flow.Controls.Add(auto);
 
         Sec(T("PC 이름"));
-        var name = new TextBox { Text = st.Name ?? cfg.HostName, Width = 260, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle };
-        Row(name, Btn(T("저장"), (s, e) => _core.SetName(name.Text)));
+        var name = new TextBox { Text = st.Name ?? cfg.HostName, Width = D(260), BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle };
+        Row(name, Btn(T("저장"), async (s, e) => { var b = (Button)s; if (string.IsNullOrWhiteSpace(name.Text)) { name.Text = _core.GetStatus().Name; return; } _core.SetName(name.Text); b.Text = T("저장됨"); await Task.Delay(1500); if (!b.IsDisposed) b.Text = T("저장"); }));
 
         Sec(T("기본 화질"));
-        var q = Combo(340);
+        var q = Combo(D(340));
         var presets = new[] { (T("낮음 · 1280 · 30fps · 3Mbps (모바일 데이터)"), 1280, 30, 3000), (T("보통 · 1600 · 60fps · 8Mbps"), 1600, 60, 8000), (T("높음 · 1920 · 60fps · 14Mbps (권장)"), 1920, 60, 14000), (T("최고 · 원본 · 60fps · 30Mbps (유선 · 5GHz)"), 3840, 60, 30000) };
         foreach (var p in presets) q.Items.Add(p.Item1);
-        q.SelectedIndex = Math.Max(0, Array.FindIndex(presets, p => p.Item2 == cfg.MaxWidth));
+        q.SelectedIndex = Math.Max(0, Array.FindIndex(presets, p => p.Item2 == (st.MaxWidth > 0 ? st.MaxWidth : cfg.MaxWidth)));
         q.SelectedIndexChanged += (s, e) => { var p = presets[q.SelectedIndex]; _core.SetQuality(p.Item2, p.Item3, p.Item4); };
         Row(q);
         P(T("기기 쪽 메뉴에서 연결마다 바꿀 수도 있습니다."));
@@ -494,7 +538,7 @@ public sealed class MainWindow : Form
         P(string.IsNullOrEmpty(st.Ffmpeg) ? T("FFmpeg 없음") : $"{st.Encoder} · {st.Ffmpeg}");
 
         Sec(T("언어"));
-        var lang = Combo(200);
+        var lang = Combo(D(200));
         lang.Items.AddRange(new object[] { T("자동"), "한국어", "English" });
         lang.SelectedIndex = cfg.Language switch { "ko" => 1, "en" => 2, _ => 0 };
         lang.SelectedIndexChanged += (s, e) => { var c = Config.Load(); c.Language = new[] { "auto", "ko", "en" }[lang.SelectedIndex]; c.Save(); MessageBox.Show(this, T("다시 시작하면 적용됩니다."), "FarHand"); };
@@ -509,7 +553,7 @@ public sealed class MainWindow : Form
         P(T("실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요."), Warn);
         void Lab(string key, string title, string desc, string confirm = null, string system = null)
         {
-            var cb = new CheckBox { Text = "🧪 " + title + (system != null ? "  ⚙" : ""), Checked = st.Labs != null && st.Labs.TryGetValue(key, out var v) && v, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = new Padding(0, 6, 0, 0) };
+            var cb = new CheckBox { Text = "🧪 " + title + (system != null ? "  ⚙" : ""), Checked = st.Labs != null && st.Labs.TryGetValue(key, out var v) && v, AutoSize = true, ForeColor = Fg, Font = new Font(UiFont, 10f), Margin = Pad(0, 6, 0, 0) };
             cb.CheckedChanged += (s, e) =>
             {
                 if (cb.Checked && confirm != null && MessageBox.Show(this, confirm, "FarHand", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { cb.Checked = false; return; }
@@ -585,10 +629,11 @@ public sealed class MainWindow : Form
     bool SystemWarning(string title, string body, string okText = null, string head = null)
     {
         using var f = new Form { Text = (head == null ? "🧪 " : "") + title, BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 9.5f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(18) };
-        var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
-        flow.Controls.Add(new Label { Text = head ?? T("⚠ 이 기능은 Windows 설정을 바꿉니다"), AutoSize = true, ForeColor = head != null ? Bad : Warn, Font = new Font(UiFont, 11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
-        flow.Controls.Add(new Label { Text = body, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(0, 0, 0, 14) });
+            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = Pad(18) };
+        f.HandleCreated += (s, e) => DarkTitle(f);
+        var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Location = new Point(D(18), D(14)) };
+        flow.Controls.Add(new Label { Text = head ?? T("⚠ 이 기능은 Windows 설정을 바꿉니다"), AutoSize = true, ForeColor = head != null ? Bad : Warn, Font = new Font(UiFont, 11f, FontStyle.Bold), Margin = Pad(0, 0, 0, 10) });
+        flow.Controls.Add(new Label { Text = body, AutoSize = true, MaximumSize = new Size(D(560), D(0)), ForeColor = Fg, Margin = Pad(0, 0, 0, 14) });
         var ok = Btn(okText ?? T("이해했고 켭니다"), (s, e) => { }, true); ok.DialogResult = DialogResult.OK;
         var no = Btn(T("취소"), (s, e) => { }); no.DialogResult = DialogResult.Cancel;
         var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
@@ -686,16 +731,17 @@ public sealed class MainWindow : Form
     {
         var st = _core.GetStatus(); var cfg = Config.Load();
         using var f = new Form { Text = T("FarHand 처음 설정"), BackColor = Bg, ForeColor = Fg, Font = new Font(UiFont, 10f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, ClientSize = new Size(620, 600), Padding = new Padding(22) };
-        f.HandleCreated += (s, e) => DarkTitle(f);
-        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-        Label L(string t, Color c, float size = 10f, bool bold = false, int top = 0) => new() { Text = t, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = c, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, top, 0, 4) };
-        RadioButton R(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(6, 2, 0, 2) };
-        CheckBox C(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Fg, Margin = new Padding(6, 2, 0, 2) };
+            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, ClientSize = new Size(D(620), D(600)), Padding = Pad(22) };
+        f.HandleCreated += (s, e) => { DarkTitle(f); };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true }; DarkBars(flow);
+        f.Load += (s, e) => { var wa = Screen.FromControl(this).WorkingArea; if (f.Height > wa.Height) f.Height = wa.Height; };
+        Label L(string t, Color c, float size = 10f, bool bold = false, int top = 0) => new() { Text = t, AutoSize = true, MaximumSize = new Size(D(560), D(0)), ForeColor = c, Font = new Font(UiFont, size, bold ? FontStyle.Bold : FontStyle.Regular), Margin = Pad(0, top, 0, 4) };
+        RadioButton R(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(D(560), D(0)), ForeColor = Fg, Margin = Pad(6, 2, 0, 2) };
+        CheckBox C(string t, bool on) => new() { Text = t, Checked = on, AutoSize = true, MaximumSize = new Size(D(560), D(0)), ForeColor = Fg, Margin = Pad(6, 2, 0, 2) };
         flow.Controls.Add(L(T("FarHand 를 어떻게 쓸지 정합니다. 나중에 설정에서 언제든 바꿀 수 있습니다."), Sub));
 
         flow.Controls.Add(L(T("1. 이 PC 의 이름"), Fg, 11f, true, 12));
-        var name = new TextBox { Text = st.Name ?? cfg.HostName, Width = 300, BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(6, 2, 0, 2) };
+        var name = new TextBox { Text = st.Name ?? cfg.HostName, Width = D(300), BackColor = Panel2, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, Margin = Pad(6, 2, 0, 2) };
         flow.Controls.Add(name);
 
         flow.Controls.Add(L(T("2. PC 를 켤 때"), Fg, 11f, true, 12));
@@ -726,7 +772,7 @@ public sealed class MainWindow : Form
 
         var ok = Btn(T("이대로 시작"), (s, e) => { }, true); ok.DialogResult = DialogResult.OK;
         var later = Btn(T("나중에"), (s, e) => { }); later.DialogResult = DialogResult.Cancel;
-        var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 18, 0, 0) };
+        var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = Pad(0, 18, 0, 0) };
         row.Controls.AddRange(new Control[] { ok, later });
         flow.Controls.Add(row);
         f.Controls.Add(flow);
@@ -739,7 +785,8 @@ public sealed class MainWindow : Form
         if (cUpnp.Checked != st.Upnp) _core.SetUpnp(cUpnp.Checked);
         if (cP2p.Checked != st.P2p) _core.SetP2p(cP2p.Checked);
         if (rBoot.Checked && !bootNow) { ApplyMode("boottask"); return; }   // UAC · 다시 시작
-        if (rLogon.Checked && (bootNow || !Startup.RunSet)) { Startup.SetRun(true); }
+        if (rLogon.Checked && bootNow) { ApplyMode("normal"); return; }   // 로그인 화면부터 켜 두던 것을 끔 (예전에는 골라도 그대로였음)
+        if (rLogon.Checked && !Startup.RunSet) Startup.SetRun(true);
         Show("home", true);
     }
 

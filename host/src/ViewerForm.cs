@@ -31,7 +31,7 @@ public sealed class ViewerForm : Form
     {
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Config.LocalDir, "WebView2"));
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Loopback ? Config.Dir : Config.LocalDir, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
@@ -67,8 +67,16 @@ public sealed class ViewerForm : Form
         };
         w.NewWindowRequested += (s, e) => { e.Handled = true; try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { } };
         var lang = English ? "en" : "ko";
-        w.Navigate(_addr.StartsWith("p2p:") ? $"https://kgy9948.github.io/FarHand/app/?client=win&lang={lang}#p2p={_addr[4..]}" : $"https://{_addr}/?client=win&lang={lang}");
+        // 닿지 않으면 브라우저의 오류 페이지 대신 까닭과 다시 시도
+        w.NavigationCompleted += (s, e) =>
+        {
+            if (e.IsSuccess || _refused || IsDisposed || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+            if (MessageBox.Show(this, string.Format(T("{0} 에 연결하지 못했습니다.\n\n그 PC 가 켜져 있고 FarHand 가 실행 중인지, 주소가 맞는지 확인하세요."), _addr.StartsWith("p2p:") ? "P2P" : _addr), "FarHand", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) == DialogResult.Retry) go(); else Close();
+        };
+        void go() => w.Navigate(_addr.StartsWith("p2p:") ? $"https://kgy9948.github.io/FarHand/app/?client=win&lang={lang}#p2p={_addr[4..]}" : $"https://{_addr}/?client=win&lang={lang}");
+        go();
     }
+    bool _refused;
 
     void OnCert(object sender, CoreWebView2ServerCertificateErrorDetectedEventArgs e)
     {
@@ -79,7 +87,7 @@ public sealed class ViewerForm : Form
         {
             if (string.Equals(known, fp, StringComparison.OrdinalIgnoreCase)) { _fp = fp; e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow; return; }
             var r = MessageBox.Show(this, string.Format(T("{0} 의 인증서가 바뀌었습니다.\n\n저장된 지문: {1}\n지금 지문: {2}\n\nFarHand 를 다시 설치했거나 설정을 지웠다면 정상입니다. 아니면 다른 기기가 그 PC 인 척하는 것일 수 있습니다. 그 PC 의 FarHand 홈 화면에 보이는 지문과 같을 때만 '예' 를 누르세요."), _addr, MainWindow.ShortFp(known), MainWindow.ShortFp(fp)), "FarHand", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (r != DialogResult.Yes) { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
+            if (r != DialogResult.Yes) { _refused = true; e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
         }
         else if (cfg.KnownHosts.Values.Any(v => string.Equals(v, fp, StringComparison.OrdinalIgnoreCase)))
         {
@@ -88,7 +96,7 @@ public sealed class ViewerForm : Form
         else
         {
             var r = MessageBox.Show(this, string.Format(T("{0} 에 처음 연결합니다.\n\n인증서 지문: {1}\n\n그 PC 의 FarHand 홈 화면에 보이는 지문과 같으면 '예' 를 누르세요."), _addr, MainWindow.ShortFp(fp)), "FarHand", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (r != DialogResult.Yes) { e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
+            if (r != DialogResult.Yes) { _refused = true; e.Action = CoreWebView2ServerCertificateErrorAction.Cancel; BeginInvoke(new Action(Close)); return; }
         }
         cfg = Config.Load(); cfg.KnownHosts[_addr] = fp; cfg.Save(); _fp = fp;
         e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow;
